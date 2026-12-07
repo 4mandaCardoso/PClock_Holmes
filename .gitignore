@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tmp/
+referencia_lovable/
+dados/*.sqlite3
+artefatos/*
+!artefatos/conjunto_especialistas_fp16.json
+!artefatos/pesos_publicados/
+!artefatos/pesos_publicados/*.pt

@@ -1,0 +1,6 @@
+[
+  {"id":"test-gpu-320mm","kind":"gpu","manufacturer":"Teste","model":"GPU 320 mm","variant":"fictitious","length_mm":320,"price_brl":2000,"verification":"fictional_test","note":"Somente cenário de teste."},
+  {"id":"test-case-300mm","kind":"case","manufacturer":"Teste","model":"Gabinete 300 mm","variant":"fictitious","gpu_max_length_mm":300,"price_brl":300,"verification":"fictional_test","note":"Somente cenário de teste."},
+  {"id":"test-cpu-lga1700","kind":"cpu","manufacturer":"Teste","model":"CPU LGA1700","variant":"fictitious","socket":"LGA1700","price_brl":1000,"verification":"fictional_test"},
+  {"id":"test-board-am5","kind":"motherboard","manufacturer":"Teste","model":"Placa AM5","variant":"fictitious","socket":"AM5","ram":"DDR5","price_brl":900,"verification":"fictional_test"}
+]

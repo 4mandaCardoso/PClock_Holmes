@@ -1,0 +1,150 @@
+{"group_id": "c27", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c20", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c12", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c9", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c3", "text": "tem oferta na loja?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c24", "text": "ela cabe no gabinete", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c3", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c8", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c7", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c6", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c4", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c14", "text": "tem oferta na loja?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c10", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c16", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c8", "text": "tem oferta na loja?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c27", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c4", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c21", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c16", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c7", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c9", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c26", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c17", "text": "tem oferta na loja?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c29", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c13", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c15", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c23", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c25", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c7", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c0", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c20", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c23", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c2", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c17", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c15", "text": "ela cabe no gabinete", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c5", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c2", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c22", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c1", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c19", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c29", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c29", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c0", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c11", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c17", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c10", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c26", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c22", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c26", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c26", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c2", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c22", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c28", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c19", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c6", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c22", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c24", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c21", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c22", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c14", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c12", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c29", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c9", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c23", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c18", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c14", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c1", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c11", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c20", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c10", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c9", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c11", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c15", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c2", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c4", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c10", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c28", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c25", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c12", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c19", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c14", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c3", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c25", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c28", "text": "tem oferta na loja?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c12", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c23", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c7", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c6", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c13", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c19", "text": "ela cabe no gabinete", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c25", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c28", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c21", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c20", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c1", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c16", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c18", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c1", "text": "tem oferta na loja?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c29", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c21", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c20", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c5", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c14", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c15", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c0", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c8", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c1", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c28", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c6", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c3", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c11", "text": "ela cabe no gabinete", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c13", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c11", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c9", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c16", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c17", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c10", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c7", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c18", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c5", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c17", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c18", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c19", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c13", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c23", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c5", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c24", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c21", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c13", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c8", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c24", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c26", "text": "ela cabe no gabinete por favor?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c6", "text": "ela cabe no gabinete", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c3", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c24", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c4", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c4", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c27", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c2", "text": "tem oferta na loja por favor?", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "test"}
+{"group_id": "c12", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c15", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c18", "text": "ela cabe no gabinete?", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c5", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c0", "text": "tem oferta na loja", "intent": "offers", "action": {"name": "offers"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c25", "text": "o que é RAM?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c16", "text": "ela cabe no gabinete", "intent": "compatibility", "action": {"name": "compatibility"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c0", "text": "o que é RAM por favor?", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "validation"}
+{"group_id": "c27", "text": "o que é RAM", "intent": "explain_ram", "action": {"name": "explain_ram"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c27", "text": "adicione ela ao carrinho", "intent": "add_cart", "action": {"name": "add_cart"}, "origin": "authorial_deterministic", "split": "train"}
+{"group_id": "c8", "text": "mostre o manual da placa", "intent": "retrieve_manual", "action": {"name": "retrieve_manual"}, "origin": "authorial_deterministic", "split": "test"}

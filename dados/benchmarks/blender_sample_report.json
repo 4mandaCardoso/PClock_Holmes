@@ -1,0 +1,13 @@
+{
+  "snapshot": "opendata-2026-12-06-000000+0000.jsonl",
+  "records_inspected": 100,
+  "measurements": 304,
+  "rejected": {
+    "esquema_nao_v3": 2
+  },
+  "method": "Primeiras linhas do arquivo; amostra de inspeção, não aleatória e não representativa.",
+  "metric": "total_render_time (segundos); sem conversão para FPS ou outro programa.",
+  "archive_sha256": "611e63bb74142840a500c29531b9ddd108e422456cb50122db26bd28928e0af2",
+  "source_url": "https://opendata.blender.org/download/",
+  "license": "CC0-1.0"
+}

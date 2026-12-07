@@ -1,0 +1,4 @@
+artefatos/pesos_publicados/*.pt filter=lfs diff=lfs merge=lfs -text
+nucleo/leitor_atributos.pt filter=lfs diff=lfs merge=lfs -text
+nucleo/classificador_intencoes.pt filter=lfs diff=lfs merge=lfs -text
+nucleo/visao_hardware.pt filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,86 @@
+/* Rolagem discreta e consistente com os tons do escritório. */
+#case-scroll,
+#cases,
+.cart {
+  scrollbar-width: thin;
+  scrollbar-color: var(--texto-secundario) transparent;
+  overscroll-behavior: contain;
+}
+#case-scroll::-webkit-scrollbar,
+#cases::-webkit-scrollbar,
+.cart::-webkit-scrollbar {
+  width: 9px;
+}
+#case-scroll::-webkit-scrollbar-thumb,
+#cases::-webkit-scrollbar-thumb,
+.cart::-webkit-scrollbar-thumb {
+  background: var(--borda);
+  border: 2px solid var(--fundo);
+  border-radius: 20px;
+}
+#case-scroll::-webkit-scrollbar-thumb:hover,
+#cases::-webkit-scrollbar-thumb:hover,
+.cart::-webkit-scrollbar-thumb:hover {
+  background: var(--texto-secundario);
+}
+.case-row {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+.case-row.active,
+.case-row:hover {
+  background: var(--suave);
+}
+.case-row .case-open {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+}
+.case-row .case-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.case-row .case-more {
+  width: 34px;
+  flex: none;
+  padding: 8px;
+  text-align: center;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--texto-secundario);
+}
+.case-menu {
+  position: fixed;
+  z-index: 100;
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 10px 32px #0003;
+}
+.case-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 10px 12px;
+  color: #b45448;
+  white-space: nowrap;
+}
+.case-menu button:hover,
+.case-menu button:focus-visible {
+  background: var(--suave);
+}
+@media (max-width: 700px) {
+  .case-row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .case-row .case-more {
+    width: 100%;
+  }
+}

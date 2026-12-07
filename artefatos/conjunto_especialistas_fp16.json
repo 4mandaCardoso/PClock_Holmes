@@ -1,0 +1,7 @@
+{
+  "diagnostico": "pesos_publicados/diagnostico.pt",
+  "catalogo": "pesos_publicados/catalogo.pt",
+  "compras": "pesos_publicados/compras.pt",
+  "encaixe": "pesos_publicados/encaixe.pt",
+  "conversa": "pesos_publicados/conversa.pt"
+}

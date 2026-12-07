@@ -1,0 +1,12 @@
+.logo img {
+  width: 49px;
+  height: 49px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.mascot img {
+  width: 105px;
+  height: 105px;
+  object-fit: contain;
+  border-radius: 16px;
+}

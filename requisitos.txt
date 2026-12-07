@@ -1,0 +1,4 @@
+Flask>=3.0,<4
+torch>=2.5
+scikit-learn>=1.5
+pytest>=8
