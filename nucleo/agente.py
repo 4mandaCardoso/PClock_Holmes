@@ -7,7 +7,10 @@ from .catalogo import carregar_catalogo, buscar_por_id
 from .compatibilidade import verificar_compatibilidade
 from .busca import BM25
 from .compras import DEVICE_TERMS, comparar_ofertas, formatar_reais, ler_ofertas
-from .diagnostico import WINDOWS, reconhecer_erros, ler_codigo_de_parada, responder_codigo_de_erro, classificar_sintoma, responder_sintoma
+from .diagnostico import (
+    ETAPAS_INICIALIZACAO, WINDOWS, classificar_sintoma, extrair_pistas, ler_codigo_de_parada,
+    reconhecer_erros, responder_codigo_de_erro, responder_sintoma,
+)
 from .varejo import FORA_DO_VAREJO_TECNICO, QUERIES, STORE_NAMES, buscar_ofertas, links_de_busca_das_lojas, oferta_em_escopo
 from .evidencias import comparar_evidencias, formatar_valor
 from .explicacoes_hardware import GUIAS, explicar, topico_explicacao
@@ -17,7 +20,7 @@ from .girias import expandir_girias
 from .glossario import GLOSSARIO, encontrar_conceito
 from .interpretador_estruturado import interpretar_pedido_estruturado
 from .pesquisa_web import eh_relevante_para_hardware, extrair_termo_de_pesquisa, pesquisar_wikipedia
-from .projetos_carrinho import sugerir_complementos_do_carrinho
+from .projetos_carrinho import analisar_alertas_do_carrinho, sugerir_complementos_do_carrinho
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -417,7 +420,12 @@ class Agente:
         plain = normalizar_texto(text)
         if FORA_DO_VAREJO_TECNICO.search(plain):
             return {'name': 'out_of_domain'}
-        if re.fullmatch(r'(?:verificar|verifique|analisar|analise) (?:o |meu )?carrinho', plain):
+        if re.fullmatch(
+            r'(?:verificar|verifique|analisar|analise) (?:o )?(?:meu )?carrinho'
+            r'|(?:o )?(?:meu )?carrinho (?:e|esta) compativel'
+            r'|as pecas (?:do (?:meu )?carrinho )?(?:combinam|sao compativeis)',
+            plain,
+        ):
             return {'name': 'compatibility', 'selected_id': None, 'entire_cart': True}
         if re.search(
             r'\b(?:o que (?:tem|ha|esta|ta|eu coloquei|eu adicionei|eu escolhi) no (?:meu )?carrinho'
@@ -460,14 +468,16 @@ class Agente:
                         'preferred': lojas, 'retail_links': links_de_busca_das_lojas(topic, geracao, lojas, termo), 'details': {}}
             if anterior.get('name') in ('suggest_gpu', 'suggest_category'):
                 return {**anterior, 'marca': marca}
-        symptom = classificar_sintoma(plain, state)
+        pistas = extrair_pistas(plain, text, state.get('diagnostic_topic'))
+        symptom = classificar_sintoma(plain, state, pistas)
         if symptom == 'hazard':
             return {'name': 'diagnose_symptom', 'kind': symptom}
         codes = reconhecer_erros(text)
         if codes:
             return {'name': 'diagnose_error', 'codes': codes}
         if symptom:
-            return {'name': 'diagnose_symptom', 'kind': symptom}
+            return {'name': 'diagnose_symptom', 'kind': symptom,
+                    **({'pistas': pistas} if symptom in ETAPAS_INICIALIZACAO and pistas else {})}
         if state.get('diagnostic_topic') and PEDIDO_DE_SOLUCAO.fullmatch(plain):
             if state['diagnostic_topic'] == 'thermal':
                 return {'name': 'diagnose_next_steps', 'kind': 'thermal'}
@@ -756,7 +766,8 @@ class Agente:
             if 'budget_brl' in details or 'usage_goal' in details:
                 return {'name': 'suggest_gpu', 'criterio': 'preco', 'details': details}
         if PEDIDO_DE_OPINIAO.search(plain):
-            return {'name': 'contextual_opinion'}
+            pede_carrinho = bool(re.search(r'\bcarrinho\b', plain))
+            return {'name': 'contextual_opinion', **({'entire_cart': True} if pede_carrinho else {})}
         if "manual" in q or "montagem" in q:
             return {"name": "retrieve_manual", "product_id": selected}
         if "oferta" in q or "loja" in q or "preço" in q:
@@ -781,6 +792,19 @@ class Agente:
                 return estruturada
         return {"name": "clarify"}
 
+    def itens_do_caso(self, estado):
+        """Reúne as fichas e os anúncios que podem ser referenciados no caso."""
+        ofertas = {}
+        for mensagem in estado.get('messages', []):
+            for oferta in mensagem.get('retail_cards') or []:
+                ofertas[oferta['id']] = oferta
+        ofertas.update(estado.get('saved_retail_items') or {})
+        return self.items + [oferta for oferta in ofertas.values() if oferta_em_escopo(oferta)]
+
+    def itens_carrinho(self, estado):
+        itens = {peca['id']: peca for peca in self.itens_do_caso(estado)}
+        return [itens[item_id] for item_id in estado.get('cart', []) if item_id in itens]
+
     def executar_acao(self, action, state, text):
         """Executa a ação no estado da conversa e devolve texto e cartões."""
         name = action["name"]
@@ -796,15 +820,7 @@ class Agente:
         if name != 'ask_retail_category':
             state.pop('pending_retail', None)
         if name == 'inspect_cart':
-            ofertas_salvas = {}
-            for msg in state.get('messages', []):
-                for oferta in msg.get('retail_cards', []):
-                    ofertas_salvas[oferta['id']] = oferta
-            todos_itens = self.items + list(ofertas_salvas.values())
-            no_carrinho = [
-                peca for item_id in state.get('cart', [])
-                if (peca := buscar_por_id(todos_itens, item_id))
-            ]
+            no_carrinho = self.itens_carrinho(state)
             if not no_carrinho:
                 return 'Seu carrinho neste caso está vazio no momento. Quando você clicar em “+ Adicionar” em qualquer produto ou oferta, eu passo a acompanhar o item aqui.', []
             filtro = action.get('category')
@@ -826,7 +842,7 @@ class Agente:
             cabecalho = (
                 f'Você escolheu no carrinho ({len(filtrados)} {"item" if len(filtrados) == 1 else "itens"}):'
             )
-            rodape = f'\n\nSubtotal dos itens com preço: {formatar_reais(subtotal)}.' if tem_preco else ''
+            rodape = f'\n\nSubtotal dos preços registrados: {formatar_reais(subtotal)}.' if tem_preco else ''
             return cabecalho + '\n' + '\n'.join(linhas) + rodape, []
         if name == 'top_catalog_answer':
             cat = action.get('category', 'gpu')
@@ -873,43 +889,39 @@ class Agente:
                 [],
             )
         if name == 'suggest_next_from_cart':
-            ofertas_salvas = {}
-            for msg in state.get('messages', []):
-                for oferta in msg.get('retail_cards', []):
-                    ofertas_salvas[oferta['id']] = oferta
-            todos_itens = self.items + list(ofertas_salvas.values())
-            no_carrinho = [
-                peca for item_id in state.get('cart', [])
-                if (peca := buscar_por_id(todos_itens, item_id))
-            ]
+            no_carrinho = self.itens_carrinho(state)
             sug = sugerir_complementos_do_carrinho(no_carrinho, state.get('cart_mode') or '', state)
             action['categoria_busca'] = sug.get('categoria_busca')
             action['termo_busca'] = sug.get('termo_busca')
             action['retail_links'] = sug.get('retail_links', [])
             return sug['texto'], []
         if name == 'contextual_opinion':
-            ofertas_salvas = {}
-            ultimas_ofertas = []
-            for msg in state.get('messages', []):
-                rcs = msg.get('retail_cards', [])
-                if rcs:
-                    ultimas_ofertas = rcs
-                    for oferta in rcs:
-                        ofertas_salvas[oferta['id']] = oferta
-            todos_itens = self.items + list(ofertas_salvas.values())
-            no_carrinho = [
-                peca for item_id in state.get('cart', [])
-                if (peca := buscar_por_id(todos_itens, item_id))
-            ]
+            no_carrinho = self.itens_carrinho(state)
             if no_carrinho:
                 nomes = ', '.join(p['model'] for p in no_carrinho[:4])
-                return (
-                    f'Olhando o que você colocou no carrinho ({nomes}), a escolha faz sentido como ponto de partida. '
-                    'Para eu te dar um veredito mais certeiro, me diga qual é o seu foco principal '
-                    '(desempenho máximo, custo-benefício ou menor preço) e o orçamento total — ou peça “quais outros componentes posso comprar” '
-                    'para montarmos o restante do projeto.',
-                    [],
-                )
+                alertas = analisar_alertas_do_carrinho(no_carrinho)
+                linhas = [f'Analisei seu carrinho: {nomes}.']
+                if alertas:
+                    linhas.extend(f'• {alerta["mensagem"]}' for alerta in alertas)
+                    linhas.append('Eu conferiria esses pontos antes de comprar.')
+                else:
+                    linhas.append('As informações disponíveis ainda não bastam para garantir o encaixe da montagem completa.')
+                if any(p.get('merchant') for p in no_carrinho):
+                    linhas.append('Para confirmar o encaixe dos anúncios, preciso da ficha da variante exata.')
+                faltam = []
+                if not state.get('usage_goal'):
+                    faltam.append('o uso principal')
+                if not state.get('budget_brl'):
+                    faltam.append('o orçamento total')
+                if faltam:
+                    linhas.append('Para avaliar custo-benefício, me diga ' + ' e '.join(faltam) + '.')
+                return '\n\n'.join(linhas), []
+            if action.get('entire_cart'):
+                return 'Seu carrinho está vazio neste caso. Adicione as peças que você quer que eu avalie.', []
+            ultimas_ofertas = next(
+                (m['retail_cards'] for m in reversed(state.get('messages', [])) if m.get('retail_cards')),
+                [],
+            )
             if ultimas_ofertas:
                 mais_barata = ultimas_ofertas[0]
                 return (
@@ -1098,7 +1110,9 @@ class Agente:
             return responder_codigo_de_erro(action['codes']), []
         if name == 'diagnose_symptom':
             state['diagnostic_topic'] = action['kind']
-            return responder_sintoma(action['kind']), []
+            if action.get('pistas'):
+                state.setdefault('diagnostic_clues', {}).update(action['pistas'])
+            return responder_sintoma(action['kind'], state.get('diagnostic_clues')), []
         if name == 'catalog_disambiguate':
             state.pop('fact_item_id', None)
             state.pop('comparison_ids', None)

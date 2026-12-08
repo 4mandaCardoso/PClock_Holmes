@@ -362,17 +362,7 @@ async function abrirConversa(id) {
       listaCards.forEach((item) => faixa.append(cartaoDeProduto(item, "suggestion")));
       bubble.append(faixa);
     }
-    if (x.retail_links?.length) {
-      const links = criarElemento("div", null, "retail-links");
-      for (const store of x.retail_links) {
-        const link = criarElemento("a", "Buscar na " + store.merchant, "offer-link");
-        link.href = store.url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        links.append(link);
-      }
-      bubble.append(links);
-    }
+    if (x.retail_links?.length) bubble.append(criarLinksDeLojas(x.retail_links));
     if (x.role === "assistant") {
       const fb = criarElemento("div", null, "feedback-bar");
       const up = criarElemento("button", "👍", "feedback-btn");
@@ -474,12 +464,25 @@ async function abrirConversa(id) {
   await listarConversas();
 }
 
+function criarLinksDeLojas(lojas) {
+  const links = criarElemento("div", null, "retail-links");
+  for (const loja of lojas) {
+    const link = criarElemento("a", "Buscar em " + loja.merchant, "offer-link");
+    link.href = loja.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    links.append(link);
+  }
+  return links;
+}
+
 function mostrarOfertasDoCarrinho() {
   const resultados = $("cart-store-results");
   resultados.replaceChildren();
   const busca = buscaNoCarrinho?.caso === casoAtual ? buscaNoCarrinho : null;
   $("cart-store-status").textContent = busca?.status || "";
   (busca?.ofertas || []).forEach((oferta) => resultados.append(cartaoDeProduto(oferta, "store")));
+  if (busca?.links?.length) resultados.append(criarLinksDeLojas(busca.links));
 }
 
 function selecionarOrigemDoCarrinho(ofertas) {
@@ -511,8 +514,8 @@ $("cart-store-search").onsubmit = async (evento) => {
     const n = dados.offers.length;
     const status = n ? `${n === 1 ? "1 oferta verificada" : n + " ofertas verificadas"} · Lojas consultadas: ${dados.stores.join(", ")}`
       : dados.stores.length ? "Nenhuma oferta com preço e estoque confirmados nessa busca."
-      : "Nenhuma loja respondeu. Tente novamente em instantes.";
-    buscaNoCarrinho = { caso: id, status, ofertas: dados.offers };
+      : "Nenhuma loja retornou uma cotação. Você pode abrir a busca da loja pelos links abaixo.";
+    buscaNoCarrinho = { caso: id, status, ofertas: dados.offers, links: dados.retail_links };
     if (casoAtual === id) mostrarOfertasDoCarrinho();
   } catch (erro) {
     if (!id || casoAtual === id) $("cart-store-status").textContent = erro.message;

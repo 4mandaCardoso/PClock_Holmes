@@ -96,8 +96,12 @@ def titulo_confere(titulo_normalizado, kind, termo=None, categorias=''):
 def titulo_em_escopo(titulo_normalizado, kind, categorias=''):
     if kind not in QUERIES or FORA_DO_VAREJO_TECNICO.search(f'{titulo_normalizado} {categorias}'):
         return False
-    if kind == 'gpu' and re.search(r'\b(?:notebooks?|computador\w*|pc gamer|desktop)\b', titulo_normalizado):
-        return False
+    if kind == 'gpu':
+        if re.search(r'\b(?:notebooks?|computador\w*|pc gamer|desktop)\b', titulo_normalizado):
+            return False
+        if re.match(r'^(?:suportes?|adaptador\w*|cabos?|riser|dissipador\w*|'
+                    r'backplate|cooler|ventoinhas?|water ?block|extensor\w*)\b', titulo_normalizado):
+            return False
     if kind == 'cpu' and re.match(r'^(?:(?:(?:air|water) )?cooler|dissipador|pasta termica|ventoinha|'
                                   r'kit (?:upgrade|cooler|placa mae)|pc gamer|computador|notebook|adaptador|suporte)\b',
                                   titulo_normalizado):
@@ -452,6 +456,31 @@ def buscar_ofertas(kind, generation=None, preferred=(), termo=None):
                 if previous is None or Decimal(offer['price_brl']) < Decimal(previous['price_brl']):
                     offers[offer['id']] = offer
     return sorted(offers.values(), key=lambda row: Decimal(row['price_brl'])), checked
+
+
+def selecionar_ofertas_do_carrinho(ofertas, limite=12, por_modelo=False):
+    """Dá espaço a outros modelos antes de repetir a mesma variante em outra loja."""
+    unicas, repetidas = [], []
+    familias = {}
+    for oferta in ofertas:
+        titulo = normalizar_nome_de_busca(oferta['model'])
+        if any(mesma_variante(anterior, oferta) or (
+            not any(anterior.get(campo) or oferta.get(campo) for campo in ('ean', 'mpn'))
+            and normalizar_nome_de_busca(anterior['model']) == titulo
+        ) for anterior in unicas):
+            repetidas.append(oferta)
+            continue
+        unicas.append(oferta)
+        if not por_modelo and oferta.get('kind') == 'gpu':
+            familia = re.search(r'\b(rtx|gtx|rx|arc)\s*(?:[ab])?\d{3,4}\b', titulo)
+            if familia:
+                familias.setdefault(familia[1], oferta)
+        elif not por_modelo and oferta.get('kind') == 'cpu':
+            fabricante = re.search(r'\b(amd|ryzen|intel|core)\b', titulo)
+            if fabricante:
+                familias.setdefault('amd' if fabricante[1] in ('amd', 'ryzen') else 'intel', oferta)
+    primeiros = list(familias.values())
+    return (primeiros + [o for o in unicas if o not in primeiros] + repetidas)[:limite]
 
 
 def pontuacao_desempenho_oferta(oferta: dict) -> tuple[int, Decimal]:
