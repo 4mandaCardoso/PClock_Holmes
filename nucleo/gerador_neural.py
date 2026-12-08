@@ -12,6 +12,7 @@ import torch
 
 from .metricas import fase
 from .agente import CAMPOS_DO_CATALOGO, normalizar_texto
+from .diagnostico import ETAPAS_INICIALIZACAO
 from .roteamento_especialistas import DOMINIOS_ESPECIALIZADOS, dominio_da_acao
 from .modelo import TransformerCausal
 from .contexto_resposta import (
@@ -334,6 +335,10 @@ class GeradorNeuralEspecializado:
         if not self.ativo:
             return None, None
         nome_acao = acao.get('name', '')
+        if (nome_acao == 'diagnose_symptom' and acao.get('kind') in ETAPAS_INICIALIZACAO
+                and estado.get('diagnostic_clues')):
+            # A pergunta verificada considera o que já foi respondido no caso.
+            return None, None
         # Ações puramente interativas ou fora do escopo treinado preservam o agente verificável
         if nome_acao in ('clarify', 'offers', 'add_cart', 'check_cart', 'introduce_user',
                          'compatibility', 'image_out_of_scope', 'image_error_unreadable',

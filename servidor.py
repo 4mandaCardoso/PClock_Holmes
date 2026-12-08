@@ -51,7 +51,10 @@ from nucleo.projetos_carrinho import (
     selecionar_projeto_carrinho,
     sincronizar_item_no_projeto_ativo,
 )
-from nucleo.varejo import FORA_DO_VAREJO_TECNICO, QUERIES, links_de_busca_das_lojas, oferta_em_escopo
+from nucleo.varejo import (
+    FORA_DO_VAREJO_TECNICO, QUERIES, links_de_busca_das_lojas, oferta_em_escopo,
+    selecionar_ofertas_do_carrinho,
+)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
@@ -135,12 +138,7 @@ def estado_do_caso(cid):
 
 
 def itens_do_caso(estado):
-    """Ofertas pertencem ao caso em que foram consultadas."""
-    ofertas = dict(estado.get("saved_retail_items", {}))
-    for mensagem in estado.get("messages", []):
-        for oferta in mensagem.get("retail_cards", []):
-            ofertas[oferta["id"]] = oferta
-    return agente.items + [oferta for oferta in ofertas.values() if oferta_em_escopo(oferta)]
+    return agente.itens_do_caso(estado)
 
 
 def estado_apresentado(estado):
@@ -316,14 +314,29 @@ def buscar_ofertas_no_carrinho():
     inicio = datetime.now(timezone.utc).isoformat()
     if categoria == "cpu" and normalizar_texto(termo) in ("processador", "processador para computador", "cpu"):
         termo = ""
-    resultados = consultar_em_paralelo(
-        {"lojas": lambda: agente.consultar_varejo(categoria, None, (), termo or None)}, timeout=8
+    if categoria == "gpu" and normalizar_texto(termo) in ("gpu", "placa de video", "placas de video"):
+        termo = ""
+    consultas = (None, "rtx", "radeon", "arc") if categoria == "gpu" and not termo else (termo or None,)
+    resultados = consultar_em_paralelo({
+        consulta: lambda consulta=consulta: agente.consultar_varejo(categoria, None, (), consulta)
+        for consulta in consultas
+    }, timeout=8)
+    retornos = [resultados[consulta] for consulta in consultas if consulta in resultados]
+    lojas = list(dict.fromkeys(loja for _, lojas_consultadas in retornos for loja in lojas_consultadas))
+    verificadas = sorted(
+        (o for ofertas, _ in retornos for o in ofertas if o.get("kind") == categoria
+         and oferta_em_escopo(o) and estado_da_oferta(o) == "in_stock"),
+        key=lambda o: Decimal(o["price_brl"]),
     )
-    ofertas, lojas = resultados.get("lojas", ([], []))
-    ofertas = [o for o in ofertas if o.get("kind") == categoria and oferta_em_escopo(o)
-               and estado_da_oferta(o) == "in_stock"][:12]
+    por_id = {}
+    for oferta in verificadas:
+        por_id.setdefault(oferta["id"], oferta)
+    ofertas = selecionar_ofertas_do_carrinho(
+        por_id.values(), por_modelo=bool(termo),
+    )
     gravar_atualizacao_varejo(cid, {"busca_carrinho": {"offer": None, "alternatives": ofertas}}, inicio)
-    return jsonify(offers=ofertas, stores=lojas)
+    return jsonify(offers=ofertas, stores=lojas,
+                   retail_links=links_de_busca_das_lojas(categoria, termo=termo or None))
 
 
 @app.get("/api/status")

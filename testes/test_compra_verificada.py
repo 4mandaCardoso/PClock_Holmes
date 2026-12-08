@@ -172,3 +172,67 @@ def test_marketplace_search_keeps_only_actual_computing_offers(cliente, monkeypa
                                             "operation": "add"}).status_code == 200
     fora = cliente.post("/api/chat", json={"conversation": case, "text": "Quero um processador de alimentos."}).json
     assert fora["action"]["name"] == "out_of_domain" and fora["cards"] == []
+
+
+def test_busca_ampla_prioriza_familias_e_variantes_e_oferece_links(cliente, monkeypatch):
+    case = cliente.post("/api/cases").json["id"]
+    nvidia = oferta("retail-ibyte-4070", preco="2300")
+    repetidas = [oferta(f"retail-ibyte-{i}", preco=str(2301 + i)) for i in range(12)]
+    amd = oferta("retail-ibyte-7800", preco="2600", mpn="RX-7800-XT") | {"model": "Radeon RX 7800 XT"}
+    intel = oferta("retail-ibyte-b580", preco="2700", mpn="ARC-B580") | {"model": "Intel Arc B580"}
+    suporte = oferta("retail-ibyte-suporte", preco="35") | {"model": "Suporte para Placa de Vídeo RTX 4070"}
+    resultados = {None: [suporte, nvidia, *repetidas], "rtx": [nvidia], "radeon": [amd], "arc": [intel]}
+    consultas = []
+
+    def buscar(_categoria, _geracao, _lojas, termo):
+        consultas.append(termo)
+        return resultados.get(termo, [amd]), ["ibyte"]
+
+    monkeypatch.setattr(servidor.agente, "consultar_varejo", buscar)
+
+    dados = cliente.post("/api/cart/search", json={"conversation": case, "category": "gpu"}).json
+    assert [item["id"] for item in dados["offers"][:3]] == [nvidia["id"], amd["id"], intel["id"]]
+    assert len(dados["offers"]) == 12
+    assert set(consultas) == {None, "rtx", "radeon", "arc"}
+    assert suporte["id"] not in {item["id"] for item in dados["offers"]}
+    consultas.clear()
+    especifica = cliente.post("/api/cart/search", json={
+        "conversation": case, "category": "gpu", "query": "RX 7800 XT",
+    }).json
+    assert consultas == ["RX 7800 XT"]
+    assert especifica["offers"] == [amd]
+    lojas = {link["merchant"]: link["url"] for link in dados["retail_links"]}
+    assert lojas["Mercado Livre"].startswith("https://lista.mercadolivre.com.br/")
+    assert "Mercado Livre" not in dados["stores"]
+
+
+def test_chat_opina_sobre_ofertas_adicionadas_no_painel_do_carrinho(cliente, monkeypatch):
+    case = cliente.post("/api/cases").json["id"]
+    other_case = cliente.post("/api/cases").json["id"]
+    gpu = oferta("retail-ibyte-4070")
+    fonte = oferta("retail-ibyte-fonte", preco="219", mpn="ATX450") | {
+        "kind": "psu", "model": "Fonte ATX 450 W para PC",
+    }
+    monkeypatch.setattr(servidor.agente, "consultar_varejo",
+                        lambda kind, *a: ([gpu if kind == "gpu" else fonte], ["ibyte"]))
+
+    def chat(conversation, text):
+        return cliente.post("/api/chat", json={"conversation": conversation, "text": text}).json
+
+    for item in (gpu, fonte):
+        busca = cliente.post("/api/cart/search", json={"conversation": case, "category": item["kind"]})
+        assert busca.json["offers"][0]["id"] == item["id"]
+        incluir = cliente.post("/api/cart", json={"conversation": case, "item_id": item["id"], "operation": "add"})
+        assert incluir.status_code == 200
+
+    inventario = chat(case, "O que tem no meu carrinho?")
+    assert all(item["model"] in inventario["answer"] for item in (gpu, fonte))
+    assert "R$ 2.719,00" in inventario["answer"]
+    opiniao = chat(case, "O que você acha do meu carrinho?")
+    assert opiniao["action"]["name"] == "contextual_opinion"
+    assert "abaixo da potência" in opiniao["answer"]
+    assert "variante exata" in opiniao["answer"]
+    compat = chat(case, "Meu carrinho é compatível?")
+    assert compat["action"]["name"] == "compatibility"
+    assert "modelos exatos" in compat["answer"]
+    assert "carrinho está vazio" in chat(other_case, "O que você acha do meu carrinho?")["answer"]

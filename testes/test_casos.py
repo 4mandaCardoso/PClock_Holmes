@@ -56,6 +56,58 @@ def test_chat_remembers_the_ram_topic_only_in_its_own_case(client):
     assert "gaveta" in send(first, "Qual a diferença pro SSD?")["answer"]
 
 
+def test_diagnostico_de_partida_acumula_pistas_por_caso(client):
+    case = client.post("/api/cases").json["id"]
+
+    def send(message, conversation=case):
+        result = client.post("/api/chat", json={"conversation": conversation, "text": message})
+        assert result.status_code == 200
+        assert result.json["action"]["name"] == "diagnose_symptom"
+        return result.json
+
+    assert "alguma ventoinha gira?" in send("Meu PC não liga")["answer"]
+    assert "Aparece imagem" in send("As ventoinhas giram")["answer"]
+    image = send("Mas a tela fica preta")["answer"]
+    assert "Como as ventoinhas já giram" in image
+    assert "se as ventoinhas giram" not in image
+    assert "LED DRAM" in send("Coloquei outro pente de RAM ontem, antes disso")["answer"]
+    led = send("A luz DRAM fica acesa")["answer"]
+    assert "O LED DRAM ficou aceso" in led
+    assert "troca recente de RAM" in led
+    assert "Qual é a marca e o modelo" in led
+
+    board = send("A placa-mãe é uma ASUS Prime B450M-A")
+    assert "Com a ASUS Prime B450M-A" in board["answer"]
+    assert "?" not in board["answer"]
+    assert board["state"]["diagnostic_clues"] == {
+        "ventoinhas_giram": True,
+        "sem_video": True,
+        "troca_ram": True,
+        "led": "DRAM",
+        "modelo_placa": "ASUS Prime B450M-A",
+    }
+
+    other_case = client.post("/api/cases").json["id"]
+    other = send("O LED DRAM fica aceso", other_case)
+    assert other["state"]["diagnostic_clues"] == {"led": "DRAM"}
+    assert "Qual é a marca e o modelo" in other["answer"]
+
+
+def test_diagnostico_registra_ausencia_de_luzes_e_ventoinhas(client):
+    case = client.post("/api/cases").json["id"]
+    client.post("/api/chat", json={"conversation": case, "text": "Meu PC não liga"})
+    result = client.post("/api/chat", json={
+        "conversation": case,
+        "text": "As ventoinhas não giram e nenhuma luz acende",
+    }).json
+
+    assert result["state"]["diagnostic_clues"] == {
+        "ventoinhas_giram": False,
+        "luzes_acendem": False,
+    }
+    assert "Você ouve algum bipe" in result["answer"]
+
+
 def test_setup_preserves_budget_use_resolution_and_monitor_between_messages(client):
     case = client.post("/api/cases").json["id"]
     def send(message):
