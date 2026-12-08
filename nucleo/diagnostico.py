@@ -80,7 +80,10 @@ def ler_codigo_de_parada(text):
 
 def classificar_sintoma(plain, state):
     """Classifica indícios observáveis antes de atribuir uma causa a uma peça."""
-    if re.search(r'\b(?:fumaca|cheiro de queimado|bateria (?:(?:esta|ta) )?(?:inchada|estufada))\b', plain):
+    if re.search(
+        r'\b(?:fumaca|cheiro de queimado|faiscas?|bateria(?: (?:do|da) \w+)? '
+        r'(?:(?:esta|ta|ficou) )?(?:inchada|estufada|inchou|estufou))\b', plain
+    ):
         return 'hazard'
     if re.search(r'\b(?:sem sinal|sem video|nao da video|nao aparece imagem|tela preta)\b', plain):
         return 'no_video'

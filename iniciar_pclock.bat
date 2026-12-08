@@ -26,6 +26,11 @@ if not exist ".venv\Scripts\python.exe" (
 echo [OK] Abrindo http://127.0.0.1:5000 no navegador...
 start "" cmd /c "timeout /t 3 /nobreak >nul && start http://127.0.0.1:5000"
 
+if not defined PCLOCK_OLLAMA_MODEL set "PCLOCK_OLLAMA_MODEL=qwen3.5:4b-q4_K_M"
+if /I not "%PCLOCK_MODO%"=="proprio" if not defined PCLOCK_OLLAMA_URL (
+    powershell -NoProfile -Command "$exe = Get-Command ollama -ErrorAction SilentlyContinue; if ($exe) { try { Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 1 | Out-Null } catch { Start-Process -FilePath $exe.Source -ArgumentList 'serve' -WindowStyle Hidden; Start-Sleep -Seconds 2 } }"
+)
+
 echo [OK] Iniciando PClock Holmes com os modelos treinados locais...
 ".venv\Scripts\python.exe" servidor.py
 pause

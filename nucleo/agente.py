@@ -8,13 +8,15 @@ from .compatibilidade import verificar_compatibilidade
 from .busca import BM25
 from .compras import DEVICE_TERMS, comparar_ofertas, formatar_reais, ler_ofertas
 from .diagnostico import WINDOWS, reconhecer_erros, ler_codigo_de_parada, responder_codigo_de_erro, classificar_sintoma, responder_sintoma
-from .varejo import QUERIES, STORE_NAMES, buscar_ofertas, links_de_busca_das_lojas
+from .varejo import FORA_DO_VAREJO_TECNICO, QUERIES, STORE_NAMES, buscar_ofertas, links_de_busca_das_lojas, oferta_em_escopo
 from .evidencias import comparar_evidencias, formatar_valor
+from .explicacoes_hardware import GUIAS, explicar, topico_explicacao
 from .modelo_atributos import ler_campo_verificado
 from .classificador_intencoes import prever_intencao_neural
 from .girias import expandir_girias
 from .glossario import GLOSSARIO, encontrar_conceito
-from .pesquisa_web import extrair_termo_de_pesquisa, pesquisar_wikipedia
+from .interpretador_estruturado import interpretar_pedido_estruturado
+from .pesquisa_web import eh_relevante_para_hardware, extrair_termo_de_pesquisa, pesquisar_wikipedia
 from .projetos_carrinho import sugerir_complementos_do_carrinho
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,8 +68,15 @@ NOMES_TOPICO_PT = {
 }
 PEDIDO_DE_DEFINICAO = re.compile(
     r'\b(?:o que (?:e|sao|significa|seria|quer dizer)|que e|(?:pra|para) que serve\w*|como funciona\w*'
-    r'|me explica|explica|o que voce sabe sobre|me fala (?:sobre|de|do|da)|fale sobre)\b'
+    r'|oque e|explica|explique|o que voce sabe sobre|me (?:fala|fale|conta|conte) (?:sobre|de|do|da)'
+    r'|(?:fale|fala|conte|quero saber) sobre)\b'
 )
+PEDIDO_DE_APROFUNDAMENTO = re.compile(
+    r'(?:e )?(?:(?:eu )?(?:quero que voce|gostaria que voce) |(?:voce )?pode )?'
+    r'(?:(?:me )?(?:explica|explique|explicar|fal(?:a|e|ar)|cont(?:a|e|ar)) (?:mais|melhor|com mais detalhes)'
+    r'|(?:quero )?mais detalhes|pode detalhar|detalh(?:a|e)|como funciona(?:m)?)(?: sobre (?:el[ae]s?|isso)| por favor)?'
+)
+PEDIDO_DE_RESUMO = re.compile(r'\b(?:resum\w*|em poucas palavras|bem curto|resposta curta)\b')
 PEDIDO_DE_PESQUISA = re.compile(
     r'\b(?:pesquis[ae]|pesquisar|(?:procur[ae]|busc[ae]) na (?:internet|web)|na internet|no google'
     r'|na wikipedia|da uma pesquisada)\b'
@@ -92,6 +101,24 @@ REFINAMENTO_CRITERIO = re.compile(
     r'\b(?:desempenho|performance|mais potente|mais forte|topo de linha|melhor|custo beneficio|intermediari[oa]|'
     r'mais barat[oa]|menor preco|outras? opcoes|outros? modelos|nvidia|geforce|rtx|amd|radeon|intel|asus|msi|gigabyte|logitech)\b'
 )
+
+
+GPU_RECENTE = re.compile(r'\b(?:mais recentes?|mais nov[oa]s?|ultima geracao|lancamentos?)\b')
+GPU_SERIE = re.compile(r'\b(rtx|rx)\s+(\d{2})\d{2}\b|\barc\s+([a-z])\d{3}\b')
+RETOMA_MARCA = re.compile(
+    r'(?:e )?(?:s[oó] |apenas )?(?:da |do |de |a |o )?(amd|nvidia|intel|geforce|radeon|asus|msi|gigabyte|kingston|corsair)'
+)
+RETOMA_PRECO = re.compile(r'(?:e )?(?:quanto (?:custa|sai)(?: (?:ela|ele|essa|esse))?|qual (?:e )?o preco|ver precos?|tem em estoque)')
+
+
+def pedido_tecnico(texto):
+    return not FORA_DO_VAREJO_TECNICO.search(texto) and (
+        eh_relevante_para_hardware(texto, '') or bool(re.search(
+            r'\b(?:pc|desktop|fonte de alimentacao|componentes? eletronicos?|sensores?|resistores?|capacitores?|'
+            r'diodos?|reles?|atmega\w*|stm32\w*|(?:lm|ne)\d{3,5})\b',
+            texto,
+        ))
+    )
 
 
 def extrair_criterio_e_marca(plain: str) -> tuple[str, str | None]:
@@ -150,7 +177,8 @@ CAMPOS_DO_CATALOGO = {
     'socket': (r'\b(?:socket|soquete)\b', 'soquete', ''),
     'capacity_gb': (r'\b(?:capacidade|quantos gb)\b', 'capacidade', 'GB'),
     'watts': (r'\b(?:watts|potencia)\b', 'potência nominal', 'W'),
-    'chip': (r'\b(?:chip|soc|qual microcontrolador|qual processador)\b', 'chip', ''),
+    'chip': (r'\b(?:chip|soc|qual microcontrolador|qual processador|processador usado)\b', 'chip', ''),
+    'pinout': (r'\b(?:pinos?|gpio)\b', 'pinos e GPIO', ''),
     'clock_mhz': (r'\b(?:clock|frequencia|quantos mhz)\b', 'frequência máxima', 'MHz'),
     'sram_kb': (r'\b(?:sram|ram)\b', 'SRAM', 'KB'),
     'ram_gb': (r'\bram\b|\bmemoria do console\b', 'memória RAM', 'GB'),
@@ -168,9 +196,9 @@ CAMPOS_ALTERNATIVOS = (
 )
 COMPARISON = re.compile(r'\b(?:compar\w*|diferencas?|diferem|versus|vs|o que muda|muda muito|qual e melhor|qual (?:dos dois|deles) tem)\b')
 CONTINUACAO_SOBRE_ATRIBUTO = re.compile(
-    r'(?:e )?(?:(?:ele|ela) tem )?(?:(?:qual|quanto|quanta) (?:e |de )?)?(?:a |o )?'
+    r'(?:e )?(?:(?:ele|ela) tem )?(?:(?:qual|quanto|quanta) (?:e |de )?)?(?:a |o |as |os )?'
     r'(?:capacidade de |memoria )?'
-    r'(?:vram|memoria de video|comprimento|socket|soquete|capacidade|potencia|ram|sram|flash|clock|tela|armazenamento|wi fi|bluetooth|nucleos|threads)'
+    r'(?:vram|memoria de video|comprimento|socket|soquete|capacidade|potencia|ram|sram|flash|clock|frequencia|tela|armazenamento|wi fi|bluetooth|nucleos|threads|pinos?|gpio)'
     r'(?: (?:dela|dele|deles|delas|dos dois|das duas|(?:ele|ela) tem))?'
 )
 CAMPOS_DE_RESUMO = {
@@ -351,6 +379,34 @@ class Agente:
                 filtradas.append(produto)
         return filtradas
 
+    def sugerir_geracoes_de_gpu(self, candidates, state, marca):
+        series = {}
+        for item in candidates:
+            match = GPU_SERIE.search(normalizar_texto(item['model']))
+            if not match or item.get('verification') != 'verified' or not item.get('source_url'):
+                continue
+            familia = match[1] or 'arc'
+            if marca and marca != familia and marca not in normalizar_texto(item['manufacturer']):
+                continue
+            geracao = match[2] or match[3]
+            atual, modelos = series.get(familia, ('', []))
+            if geracao > atual:
+                series[familia] = (geracao, [item])
+            elif geracao == atual:
+                modelos.append(item)
+        cards = [item for _, modelos in series.values() for item in modelos]
+        if state.get('cart'):
+            cards = self.filtrar_sugestoes_do_carrinho(cards, state)
+        if not cards:
+            return 'O catálogo ainda não tem uma opção de geração recente verificada para esse pedido.', []
+        exemplos = ', '.join(next(item['model'] for item in modelos if item in cards)
+                             for _, modelos in series.values() if any(item in cards for item in modelos))
+        return (
+            f'Estas são as gerações mais novas por família no meu catálogo. Exemplos: {exemplos}. '
+            'Confira o preço e o estoque na loja antes de escolher.',
+            cards,
+        )
+
     def escolher_acao(self, text, state):
         """Escolhe uma ação estruturada; ainda não usa o Transformer."""
         # Abreviações como "oq", "vc" e "pq" são expandidas só para a interpretação;
@@ -359,6 +415,8 @@ class Agente:
         q = text.lower()
         # Normaliza a escrita informal sem alterar o texto que fica no histórico.
         plain = normalizar_texto(text)
+        if FORA_DO_VAREJO_TECNICO.search(plain):
+            return {'name': 'out_of_domain'}
         if re.fullmatch(r'(?:verificar|verifique|analisar|analise) (?:o |meu )?carrinho', plain):
             return {'name': 'compatibility', 'selected_id': None, 'entire_cart': True}
         if re.search(
@@ -382,6 +440,26 @@ class Agente:
         ):
             return {'name': 'suggest_next_from_cart'}
         topic = state.get('topic')
+        anterior = state.get('shopping_context') or {}
+        retomada = RETOMA_MARCA.fullmatch(plain)
+        if retomada and topic in QUERIES and (anterior.get('category', topic) == topic):
+            _, marca = extrair_criterio_e_marca(plain)
+            if anterior.get('name') == 'top_catalog_answer' or (
+                topic == 'gpu' and not anterior and any(
+                    msg.get('role') == 'assistant' and msg.get('action_name') == 'top_catalog_answer'
+                    for msg in (state.get('messages') or [])[-3:]
+                )
+            ):
+                return {'name': 'top_catalog_answer', 'category': topic, 'marca': marca}
+            if anterior.get('name') == 'search_retail':
+                termo = {'cpu': {'amd': 'ryzen', 'intel': 'intel'},
+                         'gpu': {'amd': 'radeon', 'nvidia': 'geforce', 'intel': 'arc'}}.get(topic, {}).get(retomada[1], retomada[1])
+                geracao = anterior.get('generation')
+                lojas = anterior.get('preferred', ())
+                return {'name': 'search_retail', 'category': topic, 'term': termo, 'generation': geracao,
+                        'preferred': lojas, 'retail_links': links_de_busca_das_lojas(topic, geracao, lojas, termo), 'details': {}}
+            if anterior.get('name') in ('suggest_gpu', 'suggest_category'):
+                return {**anterior, 'marca': marca}
         symptom = classificar_sintoma(plain, state)
         if symptom == 'hazard':
             return {'name': 'diagnose_symptom', 'kind': symptom}
@@ -401,7 +479,7 @@ class Agente:
             name for alias, name in STORE_NAMES.items() if f' {alias} ' in f' {plain} '
         ))
         online = preferred or re.search(
-            r'\b(?:fora do catalogo|online|lojas?|precos?|atualmente|ofertas?|custa|custam|quanto sai|quanto ta saindo)\b',
+            r'\b(?:fora do catalogo|online|lojas?|precos?|atualmente|ofertas?|custa|custam|quanto sai|quanto ta saindo|estoque)\b',
             plain,
         )
         if not online and state.get('pending_retail') and (
@@ -435,12 +513,18 @@ class Agente:
         ):
             return {'name': 'about_assistant'}
         historico = state.get('messages') or []
+        if topic in GUIAS and not state.get('concept') and not online and PEDIDO_DE_APROFUNDAMENTO.fullmatch(plain):
+            return {'name': 'explain_component', 'category': topic, 'aprofundar': True}
         if historico and PEDIDO_DE_REPETICAO.fullmatch(plain):
             if not state.get('concept') and topic in EXPLANATIONS:
-                return {'name': 'explain_component', 'category': topic}
+                return {'name': 'explain_component', 'category': topic, 'aprofundar': topic in GUIAS}
             return {'name': 'ask_repeat'}
         conceito = encontrar_conceito(plain)
         pedido_de_pesquisa = bool(PEDIDO_DE_PESQUISA.search(plain))
+        if conceito == 'arduino' and not online and not pedido_de_pesquisa and re.search(
+            r'\b(?:projeto|projetos|exercicio|exercicios|ideia|ideias)\b', plain
+        ):
+            return {'name': 'arduino_project'}
         if (
             conceito and not online and not pedido_de_pesquisa and PEDIDO_DE_DEFINICAO.search(plain)
             and not self.encontrar_modelos_no_catalogo(text)
@@ -455,13 +539,20 @@ class Agente:
             kind for kind, terms in TERMOS_POR_CATEGORIA.items()
             if any(re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', q) for term in terms)
         ]
-        if pedido_de_pesquisa or (
-            PERGUNTA_ABERTA.search(plain) and not conceito and not categorias_citadas
-            and not self.encontrar_modelos_no_catalogo(text)
-        ):
+        if (not online and not pedido_de_pesquisa and topic in GUIAS and not categorias_citadas
+                and not state.get('fact_item_id') and not state.get('comparison_ids')):
+            ponto = topico_explicacao(topic, plain)
+            if ponto is not None and (
+                PEDIDO_DE_DEFINICAO.search(plain) or re.match(r'^e (?:[ao]s? )?', plain)
+            ):
+                return {'name': 'explain_component', 'category': topic, 'topico_explicacao': ponto}
+        pergunta_aberta = PERGUNTA_ABERTA.search(plain) and not conceito and not categorias_citadas
+        if pedido_de_pesquisa or (pergunta_aberta and not self.encontrar_modelos_no_catalogo(text)):
             termo = extrair_termo_de_pesquisa(text)
             if termo:
-                return {'name': 'web_lookup', 'query': termo}
+                if pedido_tecnico(plain) or conceito or categorias_citadas:
+                    return {'name': 'web_lookup', 'query': termo}
+                return {'name': 'out_of_domain'}
         if re.search(
             r'\b(?:receita|bolo|torta|filme|serie|novela|futebol|musica|politica|clima|tempo hoje|piada|poema|historia do brasil|capital da|capital do)\b',
             plain,
@@ -471,16 +562,43 @@ class Agente:
             return {'name': 'acknowledge'}
         fields = [key for key, (pattern, _, _) in CAMPOS_DO_CATALOGO.items() if re.search(pattern, plain)]
         products = self.encontrar_modelos_no_catalogo(text) if fields or not online else []
+        if not online and not products and state.get('comparison_ids') and (
+            re.fullmatch(r'(?:sim|pode comparar|pode sim)', plain)
+            or (fields and (COMPARISON.search(plain) or CONTINUACAO_SOBRE_ATRIBUTO.fullmatch(plain)))
+        ):
+            if COMPARISON.search(plain):
+                if 'chip' not in fields and re.search(r'\bprocessador\b', plain):
+                    fields.append('chip')
+                if re.search(r'\bmemoria\b(?! (?:de video|flash))', plain) and 'sram_kb' not in fields:
+                    fields.extend(('sram_kb', 'ram_gb'))
+            return {'name': 'compare_catalog', 'ids': state['comparison_ids'],
+                    'fields': fields or state.get('comparison_fields') or ['chip', 'clock_mhz', 'sram_kb', 'pinout'],
+                    'detail_requested': bool(fields)}
         if not online and COMPARISON.search(plain):
             if len(products) >= 2:
                 owner = products[0]['kind']
                 available_fields = CAMPOS_DE_RESUMO.get(owner, ()) if all(p['kind'] == owner for p in products) else ()
                 return {'name': 'compare_catalog', 'ids': [product['id'] for product in products],
-                        'fields': fields or list(available_fields)}
+                        'fields': fields or list(available_fields), 'detail_requested': bool(fields)}
+            familias = {'arduino': 'mcu-arduino-uno-r3', 'esp32': 'mcu-esp32-s3-chip'}
+            familia = re.search(r'\b(?:com|entre) (?:um |uma |o |a )?(arduino|esp32)$', plain)
+            anterior = state.get('concept')
+            segunda = familia[1] if familia else None
+            par = re.search(r'\b(arduino|esp32) (?:com|e|vs|versus) (?:um |uma |o |a )?(arduino|esp32)$', plain)
+            if par:
+                anterior, segunda = par.groups()
+            if segunda and anterior in familias and segunda != anterior:
+                return {'name': 'compare_catalog', 'ids': [familias[anterior], familias[segunda]],
+                        'example_variants': True,
+                        'fields': ['pinout', 'chip', 'clock_mhz', 'sram_kb', 'flash_kb', 'flash_mb']}
+            referencia = buscar_por_id(self.items, state.get('fact_item_id'))
+            if products and referencia and referencia['kind'] == products[0]['kind'] and (
+                referencia['id'] != products[0]['id'] and re.search(r'\bcompar\w* com\b', plain)
+            ):
+                return {'name': 'compare_catalog', 'ids': [referencia['id'], products[0]['id']],
+                        'fields': fields or list(CAMPOS_DE_RESUMO.get(referencia['kind'], ()))}
             if products:
                 return {'name': 'catalog_compare_needs_model', 'known': products[0]['model']}
-        if not online and fields and CONTINUACAO_SOBRE_ATRIBUTO.fullmatch(plain) and state.get('comparison_ids'):
-            return {'name': 'compare_catalog', 'ids': state['comparison_ids'], 'fields': fields}
         selected = state.get("selected_id")
         # Termos curtos como RAM devem coincidir com palavras inteiras, não com
         # partes de palavras como "programas".
@@ -491,8 +609,13 @@ class Agente:
         ]
         # Uma busca nova tem precedência sobre o assunto anterior. Uma continuação curta reutiliza o assunto.
         kind = next((value for value in categories if value in QUERIES), None)
+        if kind is None and online and re.search(r'\b(?:rx\s*\d{4}|arc\s*[ab]\d{3})\b', plain):
+            kind = 'gpu'
         if kind is None and topic in QUERIES:
             kind = topic
+        if kind == 'gpu' and not products and GPU_RECENTE.search(plain):
+            _, marca = extrair_criterio_e_marca(plain)
+            return {'name': 'suggest_gpu', 'criterio': 'recencia', 'marca': marca}
         if not kind and online and state.get('shopping_kind'):
             kind = {'notebook': 'laptop', 'celular': 'phone', 'console': 'console'}.get(state['shopping_kind'])
         if kind and online:
@@ -507,6 +630,9 @@ class Agente:
             generation = 'DDR' + generation.group(1) if generation and kind == 'ram' else do_carrinho or remembered
             termo = TERMO_DE_PRODUTO.search(plain)
             termo = termo.group(0) if termo else None
+            if RETOMA_PRECO.fullmatch(plain) and anterior.get('category') == kind:
+                termo = termo or anterior.get('term')
+                preferred = preferred or anterior.get('preferred', ())
             if not termo and state.get('concept') and GLOSSARIO[state['concept']][2] == kind:
                 termo = GLOSSARIO[state['concept']][3]
             return {'name': 'search_retail', 'category': kind,
@@ -563,8 +689,14 @@ class Agente:
                 product = products[0]
                 return {'name': 'catalog_facts', 'id': product['id'],
                         'fields': [field for field in CAMPOS_DO_CATALOGO if product.get(field) is not None]}
-        if categories and re.search(r'\b(?:o que e|oque e|para que serve|pra que serve|como funciona|me explica)\b', plain):
-            return {'name': 'explain_component', 'category': categories[0]}
+        if categories and PEDIDO_DE_DEFINICAO.search(plain):
+            categoria = categories[0]
+            return {'name': 'explain_component', 'category': categoria,
+                    'topico_explicacao': topico_explicacao(categoria, plain),
+                    'aprofundar': state.get('topic') == categoria and bool(re.search(
+                        r'\b(?:mais sobre|com mais detalhes|com clareza|com um exemplo|melhor)\b', plain
+                    )),
+                    'curto': bool(PEDIDO_DE_RESUMO.search(plain))}
         if any(phrase in q for phrase in ('não liga', 'nao liga', 'não inicia', 'nao inicia')) or (
             re.search(r'\b(?:pc|computador|notebook|micro|desktop)\b', plain)
             and re.search(r'\b(?:parou|apagou|desligou|morreu|nao funciona|travou)\b', plain)
@@ -598,6 +730,11 @@ class Agente:
             return {'name': 'suggest_category', 'category': topic}
         if len(products) == 1 and re.search(r'\b(?:comprar|quero|olhando|tenho)\b', plain):
             return {'name': 'remember_catalog_item', 'id': products[0]['id']}
+        if re.search(r'\b(?:qual (?:e )?a melhor|mais potente|maior desempenho)\b', plain) and any(
+            x in q for x in ('placa de vídeo', 'placa de video', 'gpu', 'placa da nvidia', 'placa da amd', 'placa da intel')
+        ) and not re.search(r'\b(?:comprar|compra|suger\w*|recomend\w*|preco|precos|custa|loja|lojas|orcamento|barat\w*)\b', plain):
+            _, marca = extrair_criterio_e_marca(plain)
+            return {'name': 'top_catalog_answer', 'category': 'gpu', **({'marca': marca} if marca else {})}
         if ("sug" in q or "comprar" in q or "recomend" in q or "melhor" in q) and any(
             x in q for x in ["placa de vídeo", "placa de video", "gpu"]
         ):
@@ -614,6 +751,10 @@ class Agente:
             if topic == 'gpu':
                 return {'name': 'suggest_gpu', 'criterio': criterio, **({'marca': marca} if marca else {})}
             return {'name': 'suggest_category', 'category': topic, 'criterio': criterio, **({'marca': marca} if marca else {})}
+        if state.get('gpu_purchase_pending') and not products and set(categories) <= {'gpu'}:
+            details = extrair_dados_do_planejamento(text, allow_abbreviated=True)
+            if 'budget_brl' in details or 'usage_goal' in details:
+                return {'name': 'suggest_gpu', 'criterio': 'preco', 'details': details}
         if PEDIDO_DE_OPINIAO.search(plain):
             return {'name': 'contextual_opinion'}
         if "manual" in q or "montagem" in q:
@@ -635,11 +776,23 @@ class Agente:
             intencao_neural, confianca = prever_intencao_neural(text, limiar=0.92)
             if intencao_neural and intencao_neural not in ('ram_for_games', 'inspect_cart'):
                 return {'name': intencao_neural, 'via_classificador_neural': True, 'confianca': round(confianca, 3)}
+            estruturada = interpretar_pedido_estruturado(text, state)
+            if estruturada:
+                return estruturada
         return {"name": "clarify"}
 
     def executar_acao(self, action, state, text):
         """Executa a ação no estado da conversa e devolve texto e cartões."""
         name = action["name"]
+        if name in ('top_catalog_answer', 'search_retail', 'suggest_gpu', 'suggest_category'):
+            estado_compra = {k: action[k] for k in ('name', 'category', 'term', 'generation', 'preferred', 'marca', 'criterio')
+                            if k in action}
+            estado_compra.setdefault('category', 'gpu')
+            state['shopping_context'] = estado_compra
+        elif name not in ('greet', 'acknowledge', 'clarify'):
+            state.pop('shopping_context', None)
+        if name not in ('suggest_gpu', 'greet'):
+            state.pop('gpu_purchase_pending', None)
         if name != 'ask_retail_category':
             state.pop('pending_retail', None)
         if name == 'inspect_cart':
@@ -675,6 +828,50 @@ class Agente:
             )
             rodape = f'\n\nSubtotal dos itens com preço: {formatar_reais(subtotal)}.' if tem_preco else ''
             return cabecalho + '\n' + '\n'.join(linhas) + rodape, []
+        if name == 'top_catalog_answer':
+            cat = action.get('category', 'gpu')
+            marca = action.get('marca')
+            state['topic'] = cat
+            gpus = [p for p in self.items if p.get('kind') == cat and p.get('verification') == 'verified']
+            if marca == 'rtx':
+                gpus = [p for p in gpus if p.get('manufacturer', '').lower() == 'nvidia']
+            elif marca == 'rx':
+                gpus = [p for p in gpus if p.get('manufacturer', '').lower() == 'amd']
+            elif marca == 'intel':
+                gpus = [p for p in gpus if p.get('manufacturer', '').lower() == 'intel']
+            elif marca:
+                gpus = [p for p in gpus if marca in p.get('manufacturer', '').lower()]
+            ordem_topo = (
+                '5090', '4090', '5080', '4080', '7900 xtx', '5070 ti', '4070 ti',
+                '9070 xt', '7800 xt', '5070', '4070 super', '4070', '7700 xt',
+                '5060 ti', '4060 ti', '5060', 'b580', '7600', '4060', '6600',
+            )
+            def rank_gpu(item):
+                m = item['model'].lower()
+                for idx, chave in enumerate(ordem_topo):
+                    if chave in m:
+                        return idx
+                return 999
+            ordenadas = sorted(gpus, key=rank_gpu)
+            if not ordenadas:
+                return 'Ainda não tenho modelos verificados dessa fabricante no catálogo. Quer que eu busque opções nas lojas?', []
+            top = ordenadas[0]
+            identificador = TERMO_DE_PRODUTO.search(normalizar_texto(top['model']))
+            if identificador:
+                state['shopping_context']['term'] = identificador[0]
+            outras = ', '.join(p['model'] for p in ordenadas[1:4])
+            vram = f'{top["vram_gb"]} GB de VRAM' if top.get('vram_gb') else ''
+            tdp = f'TDP de referência {top["watts"]} W' if top.get('watts') else ''
+            detalhes = ' · '.join(x for x in (vram, tdp) if x)
+            alvo_txt = {'rtx': 'da NVIDIA', 'rx': 'da AMD', 'intel': 'da Intel'}.get(marca, '')
+            return (
+                f'A placa de vídeo mais potente{(" " + alvo_txt) if alvo_txt else ""} no catálogo verificado é a **{top["model"]}**'
+                + (f' ({detalhes})' if detalhes else '')
+                + (f'. Logo abaixo vêm: {outras}.' if outras else '.')
+                + f'\n\nFonte oficial: {top["source_url"]}'
+                + '\n\nSe você quiser ver opções com preço e foto nas lojas para comprar, é só me pedir uma sugestão ou informar seu orçamento!',
+                [],
+            )
         if name == 'suggest_next_from_cart':
             ofertas_salvas = {}
             for msg in state.get('messages', []):
@@ -753,6 +950,19 @@ class Agente:
             if categoria:
                 state['topic'] = categoria
             return explicacao, []
+        if name == 'arduino_project':
+            state['concept'] = 'arduino'
+            state['topic'] = 'microcontroller'
+            state.pop('fact_item_id', None)
+            state.pop('comparison_ids', None)
+            return (
+                'Um bom primeiro projeto é piscar o LED integrado da placa. No Arduino IDE, conecte sua placa, '
+                'selecione o modelo e a porta, abra Arquivo → Exemplos → 01.Basics → Blink e carregue o exemplo. '
+                'Depois, altere o intervalo para ver como o programa controla o LED. '
+                'Se me disser o modelo da sua placa, posso adaptar os próximos passos.\n\n'
+                'Fonte oficial: https://docs.arduino.cc/built-in-examples/basics/Blink/',
+                [],
+            )
         if name == 'ask_repeat':
             if state.get('concept'):
                 return 'Explicando de outro jeito: ' + GLOSSARIO[state['concept']][1], []
@@ -772,18 +982,21 @@ class Agente:
             return 'Pode completar a pergunta? Por exemplo: “o que é um Arduino?” ou “quanto custa uma RTX 4060?”.', []
         if name == 'web_lookup':
             termo = action['query']
+            if not (pedido_tecnico(normalizar_texto(termo)) or pedido_tecnico(normalizar_texto(text))):
+                return 'Posso pesquisar sobre computadores, periféricos, componentes e eletrônica. Qual equipamento ou assunto você quer verificar?', []
             resultado = self.pesquisar_web(termo)
             action['web_result'] = resultado
             if not resultado:
                 return (
                     f'Tentei pesquisar “{termo}” na internet, mas não consegui um resultado agora '
-                    '(sem conexão ou sem página correspondente na Wikipédia). Pode reformular ou dar mais detalhes?',
+                    '(sem conexão ou sem uma fonte correspondente). Pode reformular ou dar mais detalhes?',
                     [],
                 )
             state['web_topic'] = resultado['titulo']
+            data = f"\nConsultado em {resultado['consultado_em'][:10]}." if resultado.get("consultado_em") else ""
             return (
-                f'Pesquisei na internet sobre “{resultado["titulo"]}”. Segundo a Wikipédia em português:\n\n'
-                f'{resultado["resumo"]}\n\nFonte: {resultado["url"]}',
+                f'Encontrei esta referência sobre “{resultado["titulo"]}”:\n\n'
+                f'{resultado["resumo"]}\n\nFonte: {resultado["url"]}{data}',
                 [],
             )
         if name == 'ask_retail_category' and not action.get('preferred'):
@@ -794,7 +1007,7 @@ class Agente:
                 [],
             )
         if name == 'ask_stop_code':
-            return ('Você consegue mandar uma foto ou copiar o código completo da tela azul? '
+            return ('Você consegue copiar ou digitar o código completo da tela azul? '
                     'Esse fragmento sozinho não permite identificar a causa.', [])
         if name == 'remember_catalog_item':
             product = buscar_por_id(self.items, action['id'])
@@ -820,8 +1033,16 @@ class Agente:
             if not action['fields']:
                 return 'São produtos de categorias diferentes. Qual característica você quer comparar?', []
             state['comparison_ids'] = action['ids']
+            state['comparison_fields'] = action['fields']
             state.pop('fact_item_id', None)
-            return comparar_evidencias(products, action['fields'], CAMPOS_DO_CATALOGO, CAMPOS_ALTERNATIVOS), []
+            lacunas = {}
+            comparison = comparar_evidencias(products, action['fields'], CAMPOS_DO_CATALOGO, CAMPOS_ALTERNATIVOS, lacunas)
+            if lacunas and action.get('detail_requested'):
+                action['comparison_gaps'] = lacunas
+            if action.get('example_variants'):
+                variants = ' e '.join(product['model'] for product in products)
+                comparison = f'Vou usar {variants} como exemplos. As especificações variam conforme o modelo.\n\n{comparison}'
+            return comparison, []
         if name == 'ask_retail_category':
             return 'O que você quer encontrar em ' + ' ou '.join(action['preferred']) + '? Diga a categoria ou o modelo e, se tiver, o orçamento.', []
         if name == 'search_retail':
@@ -839,6 +1060,7 @@ class Agente:
                     if preferred else self.consultar_varejo(kind, action['generation'])
                 )
             action['retail_checked'] = list(checked)
+            offers = [offer for offer in offers if offer.get('kind') == kind and oferta_em_escopo(offer)]
             if not checked:
                 if preferred and action.get('retail_links'):
                     action['retail_status'] = 'links_only'
@@ -848,7 +1070,7 @@ class Agente:
             if not offers:
                 action['retail_status'] = 'no_stock'
                 alvo = f' por “{termo}”' if termo else ''
-                return 'Consultei ' + ' e '.join(checked) + f'{alvo}, mas não encontrei ofertas com preço, foto e estoque para essa busca.', []
+                return 'Consultei ' + ' e '.join(checked) + f'{alvo}, mas não encontrei ofertas dessa categoria com preço e estoque confirmados.', []
             budget = state.get('budget_brl')
             if budget:
                 offers = [offer for offer in offers if Decimal(offer['price_brl']) <= Decimal(budget)]
@@ -938,6 +1160,8 @@ class Agente:
                 else:
                     parts.append(heading + ':\n' + '\n'.join(f'• {label}: {display}' for label, display in facts))
             if missing:
+                action['missing_fields'] = list(dict.fromkeys(missing))
+                action['missing_keys'] = [field for field in fields if CAMPOS_DO_CATALOGO[field][1] in missing]
                 parts.append(f'Ainda não tenho dados verificados de {", ".join(missing)} para {product["model"]}.')
             if product.get('source_url'):
                 parts.append(f'Ficha do fabricante: {product["source_url"]}')
@@ -1059,7 +1283,23 @@ class Agente:
             )
         if name == "suggest_gpu":
             state['topic'] = 'gpu'
+            state.update(action.get('details', {}))
+            if 'budget_brl' in (action.get('details') or extrair_dados_do_planejamento(text)):
+                state['gpu_budget_brl'] = state['budget_brl']
+            state.pop('gpu_purchase_pending', None)
             candidates = [x for x in self.items if x["kind"] == "gpu"]
+            if action.get('criterio') == 'recencia':
+                return self.sugerir_geracoes_de_gpu(candidates, state, action.get('marca'))
+            if action.get('criterio', 'preco') == 'preco' and not (
+                state.get('cart') or action.get('marca') or REFINAMENTO_CRITERIO.search(normalizar_texto(text))
+            ):
+                faltam = [label for key, label in (('budget_brl', 'qual é o orçamento para a placa de vídeo'),
+                                                   ('usage_goal', 'qual será o uso principal'))
+                          if not (state.get('gpu_budget_brl') or (state.get(key) and not state.get('planning'))
+                                  if key == 'budget_brl' else state.get(key))]
+                if faltam:
+                    state['gpu_purchase_pending'] = True
+                    return 'Para sugerir uma placa de vídeo, me diga ' + ' e '.join(faltam) + '.', []
             if state.get('cart'):
                 candidates = self.filtrar_sugestoes_do_carrinho(candidates, state)
                 headline = 'Separei opções considerando as peças do seu carrinho.' if candidates else 'Não encontrei uma nova opção no catálogo com os dados do seu carrinho.'
@@ -1079,8 +1319,12 @@ class Agente:
                 return 'Ainda não tenho opções disponíveis e verificadas nessa categoria. Informe um modelo exato para investigarmos.', []
             return 'Estas são opções do catálogo para investigar, não um ranking de compra. Ainda faltam preços, disponibilidade e dados para compará-las ao seu objetivo.', candidates
         if name == 'explain_component':
-            state['topic'] = action['category']
-            return EXPLANATIONS[action['category']], []
+            categoria = action['category']
+            state['topic'] = categoria
+            if categoria in GUIAS and not action.get('curto'):
+                return explicar(categoria, state, avancar=action.get('aprofundar', False),
+                                topico=action.get('topico_explicacao')), []
+            return EXPLANATIONS[categoria], []
         if name == 'diagnose_power':
             state.pop('topic', None)
             return 'Vamos começar pelas verificações externas: a tomada funciona com outro aparelho? O cabo está bem conectado e há alguma luz ou som ao apertar o botão? Informe também se é notebook ou desktop e o modelo. Desligue da tomada antes de manipular cabos; não abra a fonte.', []

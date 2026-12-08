@@ -13,7 +13,7 @@ def formatar_valor(value, unit):
     return f'{display} {unit}' if unit else display
 
 
-def comparar_evidencias(products, fields, labels, alternatives):
+def comparar_evidencias(products, fields, labels, alternatives, lacunas=None):
     """Gera conclusões sobre atributos comparáveis e marca lacunas por produto."""
     differences = []
     shared = []
@@ -33,6 +33,8 @@ def comparar_evidencias(products, fields, labels, alternatives):
             key = next((key for key in keys if product.get(key) is not None), None)
             if key is None or product.get('verification') != 'verified' or not product.get('source_url'):
                 missing.append(product['model'])
+                if lacunas is not None:
+                    lacunas.setdefault(product['id'], []).extend(keys)
                 continue
             facts.append((product['model'], product[key], labels[key][2]))
             sources.setdefault(product['source_url'], []).append(product['model'])

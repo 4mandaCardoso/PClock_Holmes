@@ -294,3 +294,47 @@ Veja [Algoritmos, treinamento e resultados](docs/ALGORITMOS_TREINAMENTO_RESULTAD
   - CNN de visão computacional retreinada com *data augmentation* e 2.240 amostras (`1.600 treino / 320 val / 320 teste`, `matriz_confusao_teste` 100%, `sha256: 9408df51a0457a802e32ee5a6eb9ef041b26d97597de578b243e3f24f6892b2d`).
   - Relatório acadêmico completo de 8 capítulos (incluindo fluxogramas Mermaid, tabelas de estrutura/ações e guia didático de replicação do zero pelo professor) salvo em `documentacao/Relatorio_Completo_PClock_Holmes_2026_2.md`.
   - Suíte `pytest` ampliada para **75/75 aprovados**.
+
+
+## 2026-12-07 — Docker/Spaces, Modo Ollama local, catálogo de 54 itens, busca multi-fonte e memória `web_knowledge`
+
+- **Docker e Hugging Face Spaces (`Dockerfile`, `.dockerignore`, `iniciar_pclock.bat`, `.gitattributes`):**
+  - `servidor.py` adaptado para ler `HOST` e `PORT` do ambiente (mantendo `127.0.0.1:5000` no Windows e `0.0.0.0:7860` no Docker/Spaces).
+  - `nucleo/ocr_imagem.py` ganhou suporte automático a **Tesseract OCR (`por+eng`)** no Linux/Docker preservando o OCR nativo do Windows no desktop.
+  - Adicionado inicializador de 1 clique (`iniciar_pclock.bat`) e `.gitattributes` para Git LFS nos 8 modelos `.pt`.
+- **Interpretador estruturado opcional e Modo Ollama local (`nucleo/interpretador_estruturado.py`, `nucleo/motor_ollama.py`):**
+  - `interpretador_estruturado.py`: NLU opcional para JSON validado contra schema fechado (desligado por padrão; nunca gera texto livre nem substitui os 5 especialistas).
+  - `motor_ollama.py`: detecta automaticamente o Ollama em `127.0.0.1:11434` (`gemma3:1b` verificado ao vivo em 0,14–1,2 s, com preferência automática por `qwen2.5:3b`/`7b` ou `gemma3:4b` se instalados), atuando em NLU estruturado e redação conversacional auditada, enquanto ações factuais exatas, cálculos de encaixe, compatibilidade CSP, fichas oficiais e risco elétrico permanecem blindadas sob os algoritmos verificáveis e os 5 especialistas próprios (74/74). Se o Ollama estiver fechado ou `PCLOCK_MODO=proprio`, opera 100% no Modo Próprio.
+- **Interface e UX (`interface/aplicativo.js`, `interface/estilo.css`, `interface/inicio.php`):**
+  - Cabeçalho limpo mostrando apenas **`PClock Holmes`**, renderização segura de `**negrito**`, listas e URLs clicáveis, favicon da aba, layout **horizontal** para cartões de ofertas e suporte a `image_url` / ícone de categoria nos itens do catálogo local.
+- **Catálogo ampliado e perguntas informativas vs compras (`dados/catalogo_real.json`, `nucleo/agente.py`):**
+  - Catálogo oficial ampliado de 42 para **54 registros verificados** (`validar_catalogo.py: missing=[]`), incluindo **22 GPUs** (NVIDIA RTX 40/50 até RTX 5090, AMD Radeon RX 6000/7000/9000 e Intel Arc B580) e CPUs/RAM/SSD/fontes recentes (Ryzen 5600/5700X3D/7800X3D/9800X3D/9950X, Intel 13400F/14700K/Ultra 7 265K, Kingston 32GB DDR5, WD_BLACK SN850X 2TB, Corsair RM850e/RM1000e).
+  - Ação `top_catalog_answer` separa perguntas informativas (*"qual é a melhor placa da Nvidia?"* → **GeForce RTX 5090**, sem despejar lista de lojas) de pedidos de sugestão/compra.
+- **Busca online multi-fonte e memória automática `web_knowledge` (`nucleo/pesquisa_web.py`, `nucleo/banco.py`):**
+  - Cadeia de pesquisa online ampliada: **Banco local `web_knowledge` (offline-first) → Wikipédia PT → Wikipédia EN → DuckDuckGo Instant Answer → SuperUser (Stack Exchange)**.
+  - Quando o conteúdo encontrado online é relevante para hardware (`eh_relevante_para_hardware`), é salvo automaticamente na tabela `web_knowledge` do SQLite com a URL oficial para reutilização instantânea e offline nas consultas seguintes.
+- **Relatório acadêmico, sincronização e testes:**
+  - Relatório completo versão 2.0 (8 capítulos, PEAS, equações, 3 fluxogramas Mermaid, inventário completo e guia de replicação do zero em 8 passos) salvo em `documentacao/Relatorio_Completo_PClock_Holmes_2026_2.md`.
+  - Pasta Git `PClock_Holmes\PClock_Holmes` sincronizada e pacotes `PClock_Holmes_GitHub_Pronto_Para_Rodar.zip` e `PClock_Holmes_GitHub.zip` atualizados com **80/80 testes aprovados** em extração limpa.
+
+## 2026-12-07 — Qwen 3.5, contexto, compras verificadas e início rápido
+
+### Execução atual e papel dos modelos
+
+- O modelo preferido no Ollama passou de `qwen2.5:3b` para `qwen3.5:4b-q4_K_M`. O novo modelo foi baixado e o anterior foi removido deste computador. O Qwen é um modelo de terceiros, pré-treinado e executado localmente. O servidor o pré-carrega em segundo plano para interpretar pedidos que chegam à rota opcional de interpretação estruturada.
+- Em [nucleo/motor_ollama.py](nucleo/motor_ollama.py), a interpretação combina o pedido com o estado do caso e até dois pedidos recentes. O retorno é validado como ação estruturada. A chamada usa `num_ctx=1536`, `num_predict=72`, `temperature=0`, `think=False` e espera de até quatro segundos. Saudações e fluxos resolvidos pelo agente local podem seguir diretamente. Com o Ollama indisponível ou `PCLOCK_MODO=proprio`, continuam disponíveis as regras e os especialistas próprios com pesos carregados.
+- O [início rápido do README](README.md#início-rápido-no-windows) orienta a instalar e abrir o Ollama, baixar o Qwen com `ollama pull qwen3.5:4b-q4_K_M` e conferir com `ollama list`. Na pasta de `servidor.py`, o comando usado neste computador é `..\..\PC_Advisor\.venv\Scripts\python.exe servidor.py`. O chat abre em [127.0.0.1:5000](http://127.0.0.1:5000/), com o estado dos motores em [/api/status](http://127.0.0.1:5000/api/status). O caminho do Python e a presença do manifesto local do Qwen foram confirmados. A consulta ao Ollama pela CLI durante a revisão do README encontrou restrição de acesso à porta local na sessão.
+
+### Chat, evidências e carrinho
+
+- O agente reaproveita assunto, marca, peça e intenção do mesmo caso em continuidades curtas, incluindo “da AMD” depois de uma pergunta sobre placa de vídeo. Em [nucleo/explicacoes_hardware.py](nucleo/explicacoes_hardware.py), perguntas sobre CPU, GPU, RAM, SSD, placa-mãe e fonte recebem exemplos e explicações por tópico. Pedidos como “me explique mais sobre eles” avançam no assunto. As explicações gerais são servidas localmente. O envio de imagens foi retirado da interface do chat.
+- A [busca de evidência técnica](nucleo/evidencia_online.py) prioriza documentação oficial, cruza a variante com o atributo procurado e usa data, link, cache e prazo total de consulta. Em caso de conflito entre fontes oficiais, a resposta apresenta a divergência. A [busca de varejo](nucleo/varejo.py) aplica filtros de informática e eletrônica, inclusive para evitar processadores de alimentos quando o pedido é por CPUs.
+- No carrinho, **Buscar nas lojas** consulta anúncios e **Catálogo técnico** abre as fichas. **Atualizar ofertas** confere preço e estoque da variante, usando EAN ou código do fabricante quando disponível, e registra loja e horário da consulta. Itens com oferta indisponível permanecem salvos e podem receber alternativas para escolha. A interface usa a foto da variante quando a origem fornece uma imagem válida e recorre ao ícone da categoria nos demais casos. As [recomendações](nucleo/recomendacoes.py) usam orçamento, finalidade, resolução e dados de compatibilidade disponíveis, com os motivos apresentados no resultado.
+- O [registro de métricas](nucleo/metricas.py) acompanha interpretação, inferência e consulta externa por motor, com p50, p95 e perfis frio e aquecido. `GET /api/metrics` expõe o resumo.
+
+### Treino e resultados para apresentação
+
+- A trilha própria começou com BPE, pré-treino de um Transformer causal e geração livre. O melhor dos primeiros candidatos de geração livre passou em **10/74**. Depois vieram o ajuste supervisionado com evidências e referências a valores, o roteamento por domínio e a auditoria da resposta. O [manifesto publicado](artefatos/conjunto_especialistas_fp16.json) reúne cinco especialistas em `float16` para catálogo, diagnóstico, compras, encaixe e conversa. Os checkpoints conferidos têm `dim=256`, `heads=4`, `layers=8`, `ff_dim=8192`, `context=1024` e cerca de 36,6 milhões de parâmetros cada.
+- Os votos 👍/👎 registram avaliações para revisão. Uma correção validada com evidência pode gerar um par de preferência para DPO dos modelos próprios. Foram treinados cinco candidatos por domínio em 45 passos e um candidato adicional de conversa em 50 passos. Os candidatos empataram com o conjunto publicado nas provas do portão de qualidade. A versão em uso continuou com os pesos publicados. [Registro do treino](artefatos/treino_hardware_dpo.json).
+- O conjunto publicado com o fluxo verificável obteve **74/74** na prova oficial (2.030/2.030 pontos), **8/8** na ativação e **6/6** na suplementar. Nas provas divergentes obteve **33/36**, com falhas em uma formulação coloquial sobre RAM e SSD, uma lacuna de flash no ESP32-S3 e um turno após mudança de assunto. [Resultado do portão de qualidade](artefatos/portao_hardware_conjunto_especialistas_fp16.json).
+- A bateria do chat passou em **98/98 cenários controlados**, com ofertas simuladas. A suíte automatizada foi executada novamente durante esta atualização com **91 testes aprovados em 7,28 s**. [Resultado da bateria do chat](artefatos/avaliacao_hardware_contexto.json).

@@ -2,7 +2,7 @@
 from nucleo.varejo import extrair_oferta_kabum
 
 
-def test_kabum_requires_sku_stock_currency_and_photo():
+def test_kabum_requires_sku_stock_currency_and_omits_an_invalid_photo():
     product = {
         'sku': '123', 'name': 'Memória para desktop DDR4 16GB',
         'image': 'https://images.kabum.com.br/produtos/fotos/123/item.jpg',
@@ -13,7 +13,7 @@ def test_kabum_requires_sku_stock_currency_and_photo():
     assert item['price_brl'] == '459.9'
     assert extrair_oferta_kabum(product, '321', 'ram', 'DDR4') is None
     assert extrair_oferta_kabum(product, '123', 'ram', 'DDR5') is None
-    assert extrair_oferta_kabum(product | {'image': 'https://example.invalid/item.jpg'}, '123', 'ram', 'DDR4') is None
+    assert extrair_oferta_kabum(product | {'image': 'https://example.invalid/item.jpg'}, '123', 'ram', 'DDR4')['image_url'] is None
     for field, value in [('availability', 'https://schema.org/OutOfStock'), ('priceCurrency', 'USD')]:
         assert extrair_oferta_kabum(product | {'offers': product['offers'] | {field: value}}, '123', 'ram', 'DDR4') is None
 def test_photo_metadata_cannot_advertise_another_memory_generation():

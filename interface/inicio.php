@@ -92,13 +92,7 @@
             id="input"
             placeholder="Descreva seu caso, meu caro investigador..."
           ></textarea>
-          <input id="image-input" type="file" accept="image/png,image/jpeg,image/bmp" hidden />
-          <p id="attachment-note" hidden>
-            <span id="attachment-name"></span>
-            <button type="button" id="remove-attachment" aria-label="Remover imagem">×</button>
-          </p>
           <div>
-            <button type="button" id="attach-image" aria-label="Anexar imagem" title="Anexar imagem ou colar um print"></button>
             <span id="status" role="status" aria-live="polite">♧ &nbsp; Suas pistas ficam salvas neste caso</span>
             <button type="submit" id="send-message" aria-label="Enviar mensagem"></button>
           </div>
@@ -109,7 +103,6 @@
       <aside class="cart">
         <div class="cart-head">
           <div>
-            <div class="cart-kicker">PEÇAS DA INVESTIGAÇÃO</div>
             <h2>Carrinho do caso</h2>
           </div>
           <button
@@ -120,18 +113,34 @@
             ×
           </button>
         </div>
-        <p class="cart-intro">
-          As peças aqui ajudam a orientar as próximas decisões.
-        </p>
         <div id="cart-projects-bar" class="cart-projects-bar"></div>
         <div id="cart-mode-picker" class="cart-mode-picker"></div>
-        <div id="cart-alerts" class="cart-alerts"></div>
-        <div id="cart-power" class="cart-power"></div>
         <div id="cart-compare" class="cart-compare"></div>
+        <section id="cart-overview" class="cart-overview" aria-label="Resumo do carrinho"></section>
         <div id="cart"></div>
+        <details id="cart-checks" class="cart-checks" hidden>
+          <summary>Compatibilidade e consumo</summary>
+          <div id="cart-alerts" class="cart-alerts"></div>
+          <div id="cart-power" class="cart-power"></div>
+        </details>
+        <div class="cart-source-switch" aria-label="Origem das peças">
+          <button id="show-store-offers" type="button" aria-pressed="true" aria-controls="cart-store-panel">Buscar nas lojas</button>
+          <button id="show-technical-catalog" type="button" aria-pressed="false" aria-controls="cart-catalog-panel">Catálogo técnico</button>
+        </div>
+        <section id="cart-store-panel" aria-label="Buscar ofertas nas lojas">
+          <form id="cart-store-search">
+            <label for="store-category">Categoria da oferta</label>
+            <select id="store-category"></select>
+            <label for="store-query">Marca, modelo ou código</label>
+            <input id="store-query" type="search" maxlength="100" placeholder="Ex.: Ryzen 5 5600" />
+            <button id="cart-store-submit" class="cart-action cart-primary" type="submit">Consultar lojas</button>
+          </form>
+          <p id="cart-store-status" role="status" class="cart-store-status"></p>
+          <div id="cart-store-results"></div>
+        </section>
+        <section id="cart-catalog-panel" aria-label="Buscar no catálogo técnico" hidden>
         <div class="catalog-head">
-          <h3>Buscar peças</h3>
-          <p>Encontre um componente no catálogo.</p>
+          <h3>Fichas técnicas</h3>
         </div>
         <label class="search-box"
           ><span>⌕</span
@@ -154,11 +163,20 @@
           <option value="microcontroller">Microcontroladores</option>
           <option value="phone">Celulares</option>
           <option value="console">Consoles</option>
+          <option value="monitor">Monitores</option>
+          <option value="keyboard">Teclados</option>
+          <option value="mouse">Mouses</option>
+          <option value="headset">Headsets</option>
+          <option value="cooler">Coolers</option>
+          <option value="hdd">Discos rígidos (HD)</option>
+          <option value="router">Roteadores</option>
+          <option value="webcam">Webcams</option>
+          <option value="tablet">Tablets</option>
+          <option value="microphone">Microfones</option>
+          <option value="ups">Nobreaks</option>
         </select>
         <div id="catalog"></div>
-        <div class="cart-footnote">
-          Preços e disponibilidade dependem de fontes verificadas.
-        </div>
+        </section>
       </aside>
     </div>
     <script src="/interface/aplicativo.js"></script>

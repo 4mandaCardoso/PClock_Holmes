@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 from nucleo.coleta_aprendizado import FILA_APRENDIZADO
 from nucleo.modelo import TransformerCausal
 from nucleo.tokenizador import TokenizadorBPE
+from nucleo.agente import normalizar_texto
 
 # Pares contrastivos de referência para DPO (zero vazamento das 6 provas)
 PARES_CONTRASTIVOS_BASE = {
@@ -75,8 +76,15 @@ def _log_prob_resposta(modelo, ids_prefixo: list[int], ids_resp: list[int], cont
     return alvo[inicio_resp:].mean()
 
 
-def coletar_pares_dpo(dominio: str, caminho_fila: Path = FILA_APRENDIZADO) -> list[tuple[str, str, str]]:
-    pares = list(PARES_CONTRASTIVOS_BASE.get(dominio, ()))
+def coletar_pares_dpo(dominio: str, caminho_fila: Path = FILA_APRENDIZADO, *,
+                     reservadas=(), usar_base=True) -> list[tuple[str, str, str]]:
+    proibidas = set(reservadas)
+    pares = [
+        (prefixo, escolhida, rejeitada)
+        for prefixo, escolhida, rejeitada in (PARES_CONTRASTIVOS_BASE.get(dominio, ()) if usar_base else ())
+        if normalizar_texto(prefixo.removeprefix("Pergunta: ").split(" Evidência:", 1)[0]) not in proibidas
+    ]
+    vistos = set()
     if caminho_fila.exists():
         for linha in caminho_fila.read_text(encoding='utf-8').splitlines():
             if not linha.strip():
@@ -85,17 +93,22 @@ def coletar_pares_dpo(dominio: str, caminho_fila: Path = FILA_APRENDIZADO) -> li
                 reg = json.loads(linha)
             except ValueError:
                 continue
-            if reg.get('dominio') != dominio:
+            if not isinstance(reg, dict) or reg.get('dominio') != dominio:
+                continue
+            prompt = normalizar_texto(str(reg.get("prompt") or ""))
+            if not prompt or prompt in proibidas or prompt in vistos:
                 continue
             if reg.get('response') and reg.get('rejected') and reg.get('evidence'):
                 if reg['response'] != reg['rejected'] and '(aguardando revisão humana)' not in reg['response']:
                     pref = f"Pergunta: {reg['prompt']} Evidência: {reg['evidence']} Resposta:"
                     pares.append((pref, reg['response'], reg['rejected']))
+                    vistos.add(prompt)
     return pares
 
 
 def treinar_dpo(checkpoint: Path, dominio: str, passos: int = 40, beta: float = 0.1,
-                lr: float = 2e-5, unfreeze_layers: int = 2) -> dict:
+                lr: float = 2e-5, unfreeze_layers: int = 2, caminho_fila: Path = FILA_APRENDIZADO,
+                reservadas=(), usar_base=True) -> dict:
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     salvo = torch.load(checkpoint, map_location='cpu', weights_only=True)
     cfg = salvo['config']
@@ -121,7 +134,7 @@ def treinar_dpo(checkpoint: Path, dominio: str, passos: int = 40, beta: float = 
         )
         p.requires_grad_(descong)
 
-    pares_brutos = coletar_pares_dpo(dominio)
+    pares_brutos = coletar_pares_dpo(dominio, caminho_fila, reservadas=reservadas, usar_base=usar_base)
     codificados = []
     for pref, esc, rej in pares_brutos:
         ip, ie, ir = tok.codificar(pref), tok.codificar(esc), tok.codificar(rej)
@@ -165,6 +178,7 @@ def treinar_dpo(checkpoint: Path, dominio: str, passos: int = 40, beta: float = 
         'checkpoint_dpo': str(destino.relative_to(ROOT)),
         'sha256': sha,
         'pares_dpo': len(codificados),
+        'pares_descartados_tokenizador': len(pares_brutos) - len(codificados),
         'passos': passos,
         'perda_inicial': round(perdas[0], 4),
         'perda_final': round(perdas[-1], 4),
@@ -178,11 +192,15 @@ def treinar_dpo(checkpoint: Path, dominio: str, passos: int = 40, beta: float = 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--dominio', choices=('conversa', 'compras'), default='conversa')
+    parser.add_argument('--dominio', choices=('conversa', 'compras', 'catalogo', 'encaixe', 'diagnostico'), default='conversa')
     parser.add_argument('--checkpoint', type=Path, default=None)
     parser.add_argument('--passos', type=int, default=40)
     parser.add_argument('--beta', type=float, default=0.1)
     parser.add_argument('--lr', type=float, default=2e-5)
+    parser.add_argument('--fila', type=Path, default=FILA_APRENDIZADO)
     args = parser.parse_args()
     ckpt = args.checkpoint or (ROOT / 'artefatos' / 'pesos_publicados' / f'{args.dominio}.pt')
-    print(json.dumps(treinar_dpo(ckpt, args.dominio, args.passos, args.beta, args.lr), ensure_ascii=False, indent=2))
+    from preparar_treino_triplicado import coletar_todas_falas_reservadas
+    print(json.dumps(treinar_dpo(ckpt, args.dominio, args.passos, args.beta, args.lr,
+                                caminho_fila=args.fila, reservadas=coletar_todas_falas_reservadas()),
+                     ensure_ascii=False, indent=2))

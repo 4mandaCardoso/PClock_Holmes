@@ -97,28 +97,62 @@ def test_purchase_compares_user_quotes_and_resets_when_device_changes(client):
     ("Stop code: DRIVER IRQL NOT LESS OR EQUAL", "unlisted_stop_code", "DRIVER_IRQL_NOT_LESS_OR_EQUAL"),
     ("Stop code: OR_EQUAL", "image_out_of_scope", "Não posso ajudar"),
 ])
-def test_image_chat_only_accepts_recognized_hardware_evidence(client, monkeypatch, ocr, action, phrase):
-    monkeypatch.setattr(app_module, "ler_texto_da_imagem", lambda stream: ocr)
-    case = client.post("/api/cases").json["id"]
-    result = client.post("/api/chat", data={
-        "conversation": case,
-        "image": (BytesIO(b"fixture"), "anexo.png"),
-    })
-    assert result.status_code == 200
-    assert result.json["action"]["name"] == action
-    assert phrase in result.json["answer"]
-    assert "texto privado de teste" not in result.get_data(as_text=True)
-    assert result.json["state"]["messages"][0]["text"] == "Imagem anexada"
+def test_experimental_ocr_interprets_only_recognized_hardware_evidence(ocr, action, phrase):
+    escolhido = app_module.agente.interpretar_imagem(ocr)
+    resposta, _ = app_module.agente.executar_acao(escolhido, {}, "")
+    assert escolhido["name"] == action
+    assert phrase in resposta
+    assert "texto privado de teste" not in resposta
 
 
-def test_unsupported_upload_returns_an_error_and_keeps_case_empty(client):
+def test_chat_rejects_image_uploads_and_keeps_case_empty(client):
     case = client.post("/api/cases").json["id"]
     result = client.post("/api/chat", data={
         "conversation": case, "image": (BytesIO(b"invalid"), "disfarce.png"),
     })
-    assert result.status_code == 422
-    assert "PNG" in result.json["error"]
+    assert result.status_code == 415
+    assert "texto" in result.json["error"]
+    assert client.post("/api/chat", json={"conversation": case, "text": "olá", "image": "fixture"}).status_code == 415
     assert not client.get("/api/cases/" + case).json["state"]["messages"]
+    pagina = client.get("/").get_data(as_text=True)
+    assert 'id="attach-image"' not in pagina and 'id="cart-store-search"' in pagina
+
+
+def test_context_keeps_gpu_question_when_changing_brand(client):
+    case = client.post("/api/cases").json["id"]
+    assert client.post("/api/chat", json={"conversation": case, "text": "Qual é a melhor placa de vídeo?"}).json["action"]["name"] == "top_catalog_answer"
+    amd = client.post("/api/chat", json={"conversation": case, "text": "da amd"}).json
+    assert amd["action"]["name"] == "top_catalog_answer" and amd["action"]["marca"] == "rx"
+    assert "AMD" in amd["answer"] and "7900 XTX" in amd["answer"] and "5090" not in amd["answer"]
+    other = client.post("/api/cases").json["id"]
+    assert client.post("/api/chat", json={"conversation": other, "text": "da amd"}).json["action"]["name"] != "top_catalog_answer"
+
+
+def test_component_explanations_add_new_detail_without_changing_subject(client, monkeypatch):
+    def sem_geracao(*args, **kwargs):
+        pytest.fail("As explicações verificadas devem ir direto para o usuário.")
+
+    monkeypatch.setattr(app_module.gerador_neural, "gerar", sem_geracao)
+    case = client.post("/api/cases").json["id"]
+
+    def send(text):
+        response = client.post("/api/chat", json={"conversation": case, "text": text})
+        assert response.status_code == 200
+        return response.json
+
+    cpu = send("me conte sobre processadores")
+    assert cpu["action"]["category"] == "cpu" and len(cpu["answer"].split()) >= 55
+    assert "física do cenário" in cpu["answer"]
+    aprofundada = send("eu quero que você me explique mais sobre eles")
+    assert "sequência de instruções" in aprofundada["answer"] and aprofundada["answer"] != cpu["answer"]
+    mais = send("me explique com clareza o que é uma cpu")
+    assert "ciclos ocorrem por segundo" in mais["answer"]
+    gpu = send("o que é uma gpu?")
+    assert gpu["action"]["category"] == "gpu" and "pixel" in gpu["answer"]
+    assert "compartilhar a RAM" in send("pode explicar mais?")["answer"]
+    assert "texturas" in send("e a VRAM?")["answer"]
+    curta = send("Em poucas palavras, o que é uma GPU?")
+    assert len(curta["answer"].split()) < len(gpu["answer"].split())
 
 
 def test_online_search_inherits_category_and_offer_stays_with_its_case(client, monkeypatch):
@@ -164,6 +198,57 @@ def test_catalog_comparison_keeps_both_variants_and_tracks_followup(client):
 
     send("Diagnosticar superaquecimento")
     assert send("E a flash?")["action"]["name"] != "compare_catalog"
+
+
+def test_fast_chat_paths_work_without_calling_either_model(client, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Este turno deve usar apenas o agente verificável.")
+
+    monkeypatch.setattr(app_module.motor_ollama, "disponivel", True)
+    monkeypatch.setattr(app_module.motor_ollama, "interpretar_pedido", unexpected)
+    monkeypatch.setattr(app_module.motor_ollama, "redigir_resposta", unexpected)
+    monkeypatch.setattr(app_module.gerador_neural, "gerar", unexpected)
+    monkeypatch.setattr(app_module.agente, "consultar_varejo", unexpected)
+    monkeypatch.setenv("PCLOCK_BUSCA_LOJAS_SUGESTAO", "1")
+    case = client.post("/api/cases").json["id"]
+
+    def send(text):
+        result = client.post("/api/chat", json={"conversation": case, "text": text}).json
+        assert result["origem_resposta"] == "agente_verificado"
+        return result
+
+    assert send("olá")["action"]["name"] == "greet"
+    send("O que é um Arduino?")
+    comparison = send("Quero comparar com um ESP32")
+    assert "Arduino UNO R3 e ESP32-S3 como exemplos" in comparison["answer"]
+    assert send("sim")["action"]["ids"] == comparison["action"]["ids"]
+    details = send("comparar especificações como o número de pinos, processador, memória e outras características")
+    assert all(value in details["answer"] for value in ("14 pinos", "45 GPIOs", "ATmega328P", "512 KB"))
+
+    suggestion = send("Me dê uma sugestão de placa de vídeo")
+    assert "orçamento" in suggestion["answer"] and not suggestion["cards"]
+    recent = send("quero a mais recente")
+    assert recent["action"]["criterio"] == "recencia"
+    assert "RTX 5060" in recent["answer"] and "RX 9070 XT" in recent["answer"]
+    assert all("GT 730" not in card["model"] for card in recent["cards"])
+
+
+def test_web_fallback_uses_catalog_variant_for_a_short_followup(client, monkeypatch):
+    monkeypatch.setenv("PCLOCK_PESQUISA_WEB_AUTO", "1")
+    queries = []
+
+    def search(term, timeout=5):
+        queries.append(term)
+        return {"titulo": "ESP32-S3", "resumo": "Resumo da família.", "url": "https://www.espressif.com/example"}
+
+    monkeypatch.setattr(app_module.agente, "pesquisar_web", search)
+    monkeypatch.setattr(app_module, "consultar_ficha", lambda *a, **k: {"fatos": {}, "conflitos": []})
+    case = client.post("/api/cases").json["id"]
+    client.post("/api/chat", json={"conversation": case, "text": "Qual o chip do ESP32-S3?"})
+    result = client.post("/api/chat", json={"conversation": case, "text": "E a flash?"}).json
+    assert queries == ["ESP32-S3 memória flash SoC da série ESP32-S3"]
+    assert "Ainda não tenho dados verificados" in result["answer"]
+    assert "https://www.espressif.com/example" in result["answer"]
 
 
 def test_catalog_comparison_only_computes_differences_with_verified_values(client):
@@ -492,7 +577,12 @@ def test_criterio_desempenho_gpu_e_opiniao_contextual(client, monkeypatch):
     )
 
     caso = client.post('/api/cases').json['id']
-    r_best = client.post('/api/chat', json={'conversation': caso, 'text': 'qual é a melhor placa de vídeo?'}).json
+    r_top = client.post('/api/chat', json={'conversation': caso, 'text': 'qual é a melhor placa da nvidia?'}).json
+    assert r_top['action']['name'] == 'top_catalog_answer'
+    assert 'RTX 5090' in r_top['answer']
+    assert r_top['state']['messages'][-1]['retail_cards'] == []
+
+    r_best = client.post('/api/chat', json={'conversation': caso, 'text': 'qual é a melhor placa de vídeo para comprar?'}).json
     assert r_best['action']['name'] == 'suggest_gpu'
     assert r_best['action']['criterio'] == 'desempenho'
     assert r_best['state']['messages'][-1]['retail_cards'][0]['id'] == 'retail-rtx4070'

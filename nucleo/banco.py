@@ -1,4 +1,5 @@
 import json, sqlite3
+from datetime import datetime, timezone
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -19,6 +20,14 @@ def conectar_banco():
         connection.execute(
             "CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, item_id TEXT NOT NULL, merchant TEXT, model TEXT, price_brl REAL NOT NULL, observed_at TEXT DEFAULT CURRENT_TIMESTAMP)"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS web_knowledge (termo_norm TEXT PRIMARY KEY, titulo TEXT NOT NULL, resumo TEXT NOT NULL, url TEXT NOT NULL, idioma TEXT, saved_at TEXT DEFAULT CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS retail_refresh (case_id TEXT, item_id TEXT, checked_at TEXT, "
+            "payload TEXT NOT NULL, PRIMARY KEY(case_id, item_id))"
+        )
+        connection.execute("CREATE TABLE IF NOT EXISTS chat_latency (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
         yield connection
 
 
@@ -52,6 +61,7 @@ def excluir_conversas_em_massa(ids=None, todas=False):
     """Apaga múltiplas conversas selecionadas (ou todas) junto com seus feedbacks."""
     with conectar_banco() as c:
         if todas:
+            c.execute("DELETE FROM retail_refresh")
             qtd = c.execute("DELETE FROM conversation").rowcount
             c.execute("DELETE FROM feedback")
             return qtd
@@ -59,6 +69,7 @@ def excluir_conversas_em_massa(ids=None, todas=False):
         if not lista:
             return 0
         placeholders = ",".join("?" for _ in lista)
+        c.execute(f"DELETE FROM retail_refresh WHERE case_id IN ({placeholders})", lista)
         qtd = c.execute(f"DELETE FROM conversation WHERE id IN ({placeholders})", lista).rowcount
         c.execute(f"DELETE FROM feedback WHERE conversation_id IN ({placeholders})", lista)
         return qtd
@@ -102,3 +113,71 @@ def consultar_historico_preco(item_id, limite=20):
         {"merchant": m, "model": mod, "price_brl": float(p), "observed_at": dt}
         for m, mod, p, dt in rows
     ]
+
+
+
+def consultar_conhecimento_web(termo_norm, validade_segundos=7 * 86400):
+    """Recupera um resumo técnico previamente salvo no banco local (funciona offline)."""
+    chave = (termo_norm or "").strip().casefold()
+    if not chave:
+        return None
+    with conectar_banco() as c:
+        row = c.execute(
+            "SELECT titulo, resumo, url, idioma, saved_at FROM web_knowledge "
+            "WHERE termo_norm=? AND CAST(strftime('%s', saved_at) AS INTEGER) >= "
+            "CAST(strftime('%s','now') AS INTEGER) - ?",
+            (chave, validade_segundos),
+        ).fetchone()
+    if not row:
+        return None
+    return {
+        "titulo": row[0],
+        "resumo": row[1],
+        "url": row[2],
+        "idioma": row[3] or "pt",
+        "consultado_em": datetime.fromisoformat(row[4]).replace(tzinfo=timezone.utc).isoformat(),
+        "origem_cache": "banco_local",
+    }
+
+
+def salvar_conhecimento_web(termo_norm, titulo, resumo, url, idioma="pt"):
+    """Salva conhecimento técnico relevante para hardware na tabela web_knowledge."""
+    chave = (termo_norm or "").strip().casefold()
+    if not chave or not titulo or not resumo or not url:
+        return False
+    with conectar_banco() as c:
+        c.execute(
+            "INSERT INTO web_knowledge(termo_norm, titulo, resumo, url, idioma) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(termo_norm) DO UPDATE SET titulo=excluded.titulo, resumo=excluded.resumo, url=excluded.url, idioma=excluded.idioma, saved_at=CURRENT_TIMESTAMP",
+            (chave, str(titulo)[:180], str(resumo)[:1200], str(url)[:400], str(idioma or "pt")[:10]),
+        )
+    return True
+
+
+def gravar_atualizacao_varejo(cid, resultados, inicio):
+    """Atualiza o retrato comercial sem regravar a conversa ou o carrinho."""
+    with conectar_banco() as c:
+        c.executemany(
+            "INSERT INTO retail_refresh(case_id,item_id,checked_at,payload) "
+            "SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM conversation WHERE id=?) "
+            "ON CONFLICT(case_id,item_id) DO UPDATE SET checked_at=excluded.checked_at,payload=excluded.payload "
+            "WHERE excluded.checked_at >= retail_refresh.checked_at",
+            [(cid, item_id, inicio, json.dumps(dados), cid) for item_id, dados in resultados.items()],
+        )
+
+
+def ler_atualizacao_varejo(cid):
+    with conectar_banco() as c:
+        rows = c.execute("SELECT item_id,payload FROM retail_refresh WHERE case_id=?", (cid,)).fetchall()
+    return {item_id: json.loads(payload) for item_id, payload in rows}
+
+
+def registrar_latencia_chat(medicao):
+    with conectar_banco() as c:
+        c.execute("INSERT INTO chat_latency(payload) VALUES (?)", (json.dumps(medicao),))
+        c.execute("DELETE FROM chat_latency WHERE id <= (SELECT max(id) - 2000 FROM chat_latency)")
+
+
+def ler_latencias_chat():
+    with conectar_banco() as c:
+        return [json.loads(row[0]) for row in c.execute("SELECT payload FROM chat_latency ORDER BY id")]

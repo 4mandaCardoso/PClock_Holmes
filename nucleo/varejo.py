@@ -3,12 +3,14 @@ import json
 import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import quote, urlencode, urlsplit
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from .metricas import medir
 
 
 STORES = (
@@ -43,7 +45,7 @@ STORE_NAMES = {
 QUERIES = {
     'ram': ('memoria ram', r'\bmemoria(?:s)?\b'),
     'gpu': ('placa de video', r'\bplacas? de video\b'),
-    'cpu': ('processador', r'\bprocessadores?\b|\bprocessador\b'),
+    'cpu': ('processador cpu', r'\b(?:ryzen|athlon|threadripper|epyc|xeon|pentium|celeron|core i[3579]|core ultra|intel processor|(?:processador|cpu) (?:amd|intel))\b'),
     'ssd': ('ssd', r'\bssd\b'),
     'motherboard': ('placa mae', r'\bplacas? mae\b'),
     'psu': ('fonte pc', r'\bfontes?\b'),
@@ -66,15 +68,49 @@ QUERIES = {
     'ups': ('nobreak', r'\bnobreaks?\b'),
 }
 
+FORA_DO_VAREJO_TECNICO = re.compile(
+    r'\b(?:alimentos?|eletrodomestic\w*|eletroportat\w*|cozinha|liquidificad\w*|multiprocessad\w*|'
+    r'triturad\w*|picad\w*|moedor\w*|batedeir\w*|espremed\w*|air fryer|micro ondas|'
+    r'processador manual|processador domestico|processador eletrico|jarra|copo processador|fogao|geladeira)\b'
+)
 
-def titulo_confere(titulo_normalizado, kind, termo=None):
+EVIDENCIA_HARDWARE = {
+    'cpu': QUERIES['cpu'][1],
+    'ram': r'\b(?:ram|ddr[345]|sodimm|dimm|lpddr[345])\b',
+    'gpu': r'\b(?:gpu|placa de video|geforce|radeon|rtx ?\d{4}|gtx ?\d{3,4}|rx ?\d{4}|arc [ab]\d{3})\b',
+    'psu': r'\b(?:atx|sfx|80 plus|fonte (?:de alimentacao )?(?:para )?(?:pc|computador|gamer))\b',
+    'case': r'\b(?:gabinete (?:gamer|atx|para pc|para computador)|micro atx|mid tower|mini tower|full tower)\b',
+}
+
+
+def titulo_confere(titulo_normalizado, kind, termo=None, categorias=''):
     """Com um modelo citado, todas as palavras dele precisam aparecer no título do anúncio."""
-    if kind == 'gpu' and re.search(r'\b(?:notebooks?|computador\w*|pc gamer|desktop)\b', titulo_normalizado):
+    if not titulo_em_escopo(titulo_normalizado, kind, categorias):
         return False
     if termo:
         palavras = set(titulo_normalizado.split())
         return all(parte in palavras for parte in normalizar_nome_de_busca(termo).split())
-    return bool(re.search(QUERIES[kind][1], titulo_normalizado))
+    return bool(kind in EVIDENCIA_HARDWARE or re.search(QUERIES[kind][1], titulo_normalizado))
+
+
+def titulo_em_escopo(titulo_normalizado, kind, categorias=''):
+    if kind not in QUERIES or FORA_DO_VAREJO_TECNICO.search(f'{titulo_normalizado} {categorias}'):
+        return False
+    if kind == 'gpu' and re.search(r'\b(?:notebooks?|computador\w*|pc gamer|desktop)\b', titulo_normalizado):
+        return False
+    if kind == 'cpu' and re.match(r'^(?:(?:(?:air|water) )?cooler|dissipador|pasta termica|ventoinha|'
+                                  r'kit (?:upgrade|cooler|placa mae)|pc gamer|computador|notebook|adaptador|suporte)\b',
+                                  titulo_normalizado):
+        return False
+    evidencia = EVIDENCIA_HARDWARE.get(kind)
+    if kind in ('psu', 'case') and re.search(r'\b(?:informatica|hardware|computadores)\b', categorias):
+        return bool(re.search(QUERIES[kind][1], titulo_normalizado))
+    return not evidencia or bool(re.search(evidencia, titulo_normalizado))
+
+
+def oferta_em_escopo(oferta):
+    return titulo_em_escopo(normalizar_nome_de_busca(oferta.get('model', '')), oferta.get('kind'),
+                            oferta.get('retail_categories', ''))
 
 
 def normalizar_nome_de_busca(text):
@@ -93,6 +129,55 @@ def validar_url(value, host):
     except (ValueError, TypeError):
         return None
     return None
+
+
+def _codigo(valor):
+    return re.sub(r"[^a-z0-9]", "", str(valor or "").casefold())
+
+
+def mesma_variante(peca, oferta):
+    """Casa GTIN ou MPN; nomes só contam quando identificam toda a variante."""
+    if peca.get("kind") != oferta.get("kind"):
+        return False
+    coincide = False
+    for campo in ("ean", "mpn"):
+        a, b = _codigo(peca.get(campo)), _codigo(oferta.get(campo))
+        if campo == "ean":
+            a, b = a.lstrip("0"), b.lstrip("0")
+        if a and b and a != b:
+            return False
+        if a and a == b:
+            coincide = True
+    if coincide:
+        return True
+    if peca.get("merchant"):
+        return peca.get("id") == oferta.get("id")
+    variante = peca.get("mpn") or peca.get("variant", "")
+    modelo = normalizar_nome_de_busca(peca.get("model", ""))
+    titulo = normalizar_nome_de_busca(oferta.get("model", ""))
+    marca = normalizar_nome_de_busca(peca.get("manufacturer", ""))
+    if not variante or "reference" in variante or "não confirmad" in variante:
+        return False
+    if _codigo(variante) and _codigo(variante) == _codigo(oferta.get("mpn")):
+        return True
+    codigo_de_peca = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/-]{4,44}", variante) and re.search(r"[0-9]", variante)
+    if codigo_de_peca and not oferta.get("mpn") and re.search(
+        r"(?<![a-z0-9/-])" + re.escape(variante.casefold()) + r"(?![a-z0-9/-])",
+        str(oferta.get("model") or "").casefold(),
+    ):
+        return True
+    return bool(marca and modelo and normalizar_nome_de_busca(variante) == modelo and modelo == titulo
+                and marca == normalizar_nome_de_busca(oferta.get("manufacturer", "")))
+
+
+def preco_valido_ate(expira, agora=None):
+    if not expira:
+        return True
+    agora = agora or datetime.now(timezone.utc)
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(expira)):
+        return agora.astimezone(timezone(timedelta(hours=-3))).date() <= date.fromisoformat(expira)
+    validade = datetime.fromisoformat(expira)
+    return agora <= (validade if validade.tzinfo else validade.replace(tzinfo=timezone(timedelta(hours=-3))))
 
 
 def foto_coerente_com_memoria(url, titulo, categoria):
@@ -151,7 +236,18 @@ def ler_produtos(url, host, timeout):
         raise ValueError('Página da loja excedeu o limite.')
     parser = ProdutosEstruturados()
     parser.feed(data.decode('utf-8', errors='replace'))
-    return [item for item in parser.blocks if isinstance(item, dict) and item.get('@type') == 'Product']
+    return list(produtos_json_ld(parser.blocks))
+
+
+def produtos_json_ld(obj):
+    if isinstance(obj, list):
+        for elemento in obj:
+            yield from produtos_json_ld(elemento)
+    elif isinstance(obj, dict):
+        tipo = obj.get("@type", "")
+        if tipo == "Product" or (isinstance(tipo, list) and "Product" in tipo):
+            yield obj
+        yield from produtos_json_ld(obj.get("@graph"))
 
 
 def extrair_oferta_kabum(product, sku, kind, generation, termo=None):
@@ -175,12 +271,12 @@ def extrair_oferta_kabum(product, sku, kind, generation, termo=None):
     if offer.get('availability') not in {'https://schema.org/InStock', 'http://schema.org/InStock', 'InStock'}:
         return None
     url = validar_url(offer.get('url'), host)
-    if not url or not image or not urlsplit(url).path.startswith('/produto/' + sku + '/'):
+    if not url or not urlsplit(url).path.startswith('/produto/' + sku + '/'):
         return None
     try:
         price = Decimal(str(offer.get('price')))
         expires = offer.get('priceValidUntil')
-        if expires and datetime.fromisoformat(expires) < datetime.now(timezone.utc):
+        if not preco_valido_ate(expires):
             return None
         if not price.is_finite() or not 0 < price <= 10_000_000:
             return None
@@ -192,6 +288,8 @@ def extrair_oferta_kabum(product, sku, kind, generation, termo=None):
         'variant': f'SKU da loja {sku}', 'manufacturer': str(brand.get('name') or '')[:70] if isinstance(brand, dict) else '',
         'merchant': name, 'seller': '', 'price_brl': str(price), 'source_url': url, 'image_url': image,
         'observed_at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'verification': 'store_listing',
+        'retail_sku': sku, 'ean': product.get('gtin13') or product.get('gtin14') or product.get('gtin'),
+        'mpn': product.get('mpn'), 'availability': 'in_stock', 'price_valid_until': expires,
     }
 
 
@@ -229,7 +327,7 @@ def consultar_kabum(kind, generation, termo=None):
         return [row for row in workers.map(lambda item: inspecionar_produto(*item), pages.items()) if row]
 
 
-def interpretar_produtos(products, store, kind, generation=None, termo=None):
+def interpretar_produtos(products, store, kind, generation=None, termo=None, sku_exato=None):
     """Aceita apenas itens com categoria, foto, estoque e preço coerentes."""
     name, host, cdn = store
     offers = []
@@ -238,9 +336,10 @@ def interpretar_produtos(products, store, kind, generation=None, termo=None):
         url = validar_url(product.get('link'), host)
         categories = normalizar_nome_de_busca(' '.join(product.get('categories') or []))
         pattern = QUERIES[kind][1]
-        if not url or not title or not titulo_confere(normalizar_nome_de_busca(title), kind, termo):
+        titulo = normalizar_nome_de_busca(title)
+        if not url or not title or not titulo_em_escopo(titulo, kind, categories):
             continue
-        if not termo and not re.search(pattern, categories):
+        if not sku_exato and not termo and kind not in EVIDENCIA_HARDWARE and not re.search(pattern, categories):
             continue
         if generation and not re.search(r'\b' + re.escape(generation.casefold()) + r'\b', normalizar_nome_de_busca(title)):
             continue
@@ -248,20 +347,26 @@ def interpretar_produtos(products, store, kind, generation=None, termo=None):
             sku_id = str(sku.get('itemId') or '')
             if not re.fullmatch(r'[\w-]{1,40}', sku_id):
                 continue
+            if sku_exato and sku_id != sku_exato:
+                continue
             image = next((value for row in sku.get('images') or []
                           if (value := validar_url(row.get('imageUrl'), cdn))
                           and foto_coerente_com_memoria(value, title, kind)), None)
-            if not image:
-                continue
+            mpn = next((ref.get('Value') for ref in sku.get('referenceId') or []
+                        if str(ref.get('Key', '')).casefold() in ('mpn', 'manufacturerpartnumber')), None)
+            if not sku_exato and not titulo_confere(titulo, kind, termo, categories):
+                if not termo or _codigo(termo) not in {_codigo(sku.get('ean')), _codigo(mpn)}:
+                    continue
             for seller in sku.get('sellers') or []:
                 quote = seller.get('commertialOffer') or {}
                 if quote.get('IsAvailable') is not True:
                     continue
                 try:
                     price = Decimal(str(quote.get('Price')))
-                    if not price.is_finite() or not 0 < price <= 10_000_000:
+                    expires = quote.get('PriceValidUntil')
+                    if not preco_valido_ate(expires) or not price.is_finite() or not 0 < price <= 10_000_000:
                         continue
-                except InvalidOperation:
+                except (InvalidOperation, ValueError, TypeError):
                     continue
                 offers.append({
                     'id': f'retail-{name.lower()}-{sku_id}', 'kind': kind,
@@ -271,15 +376,20 @@ def interpretar_produtos(products, store, kind, generation=None, termo=None):
                     'price_brl': str(price), 'source_url': url, 'image_url': image,
                     'observed_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
                     'verification': 'store_listing',
+                    'retail_sku': sku_id, 'ean': sku.get('ean'), 'mpn': mpn,
+                    'seller_id': str(seller.get('sellerId') or ''), 'availability': 'in_stock',
+                    'price_valid_until': expires,
+                    'retail_categories': categories,
                 })
     return offers
 
 
-def consultar_loja(store, kind, generation, termo=None):
+def consultar_loja(store, kind, generation, termo=None, sku_exato=None):
     """Busca somente a primeira página e mantém a espera de cada loja limitada."""
     _, host, _ = store
     query = (termo or QUERIES[kind][0]) + (' ' + generation if generation else '')
-    params = urlencode({'ft': query, '_from': 0, '_to': 19}, quote_via=quote)
+    filtro = {'fq': 'skuId:' + sku_exato} if sku_exato else {'ft': query, '_from': 0, '_to': 19}
+    params = urlencode(filtro, quote_via=quote)
     url = f'https://{host}/api/catalog_system/pub/products/search?{params}'
     request = Request(url, headers={'Accept': 'application/json', 'User-Agent': 'PClock-Holmes/1.0'})
     with urlopen(request, timeout=5) as response:
@@ -291,9 +401,36 @@ def consultar_loja(store, kind, generation, termo=None):
         payload = json.loads(data)
     if not isinstance(payload, list):
         raise ValueError('Formato de catálogo inesperado.')
-    return interpretar_produtos(payload, store, kind, generation, termo)
+    return interpretar_produtos(payload, store, kind, generation, termo, sku_exato)
 
 
+def consultar_anuncio_salvo(peca):
+    """Consulta o SKU da mesma loja, distinguindo indisponibilidade de falha de rede."""
+    loja = next((row for row in (*STORES, KABUM) if row[0] == peca.get("merchant")), None)
+    if loja is None or peca["kind"] not in QUERIES:
+        return None
+    nome, host, _ = loja
+    prefixo = f"retail-{'kabum' if loja == KABUM else nome.lower()}-"
+    sku = str(peca.get("retail_sku") or peca["id"].removeprefix(prefixo))
+    if not re.fullmatch(r"[\w-]{1,40}", sku) or (not peca.get("retail_sku") and not peca["id"].startswith(prefixo)):
+        return None
+    if loja == KABUM:
+        url = validar_url(peca.get("source_url"), host)
+        if not url or not urlsplit(url).path.startswith(f"/produto/{sku}/"):
+            return None
+        try:
+            produtos = [produto for produto in ler_produtos(url, host, 3) if str(produto.get("sku")) == sku]
+            if not produtos:
+                return None
+            return [oferta for produto in produtos if (oferta := extrair_oferta_kabum(produto, sku, peca["kind"], None))]
+        except HTTPError as exc:
+            if exc.code in (404, 410):
+                return []
+            raise
+    return consultar_loja(loja, peca["kind"], None, sku_exato=sku)
+
+
+@medir("externo")
 def buscar_ofertas(kind, generation=None, preferred=(), termo=None):
     """Ordena ofertas comparáveis por preço, sem misturar versões da memória."""
     if kind not in QUERIES:

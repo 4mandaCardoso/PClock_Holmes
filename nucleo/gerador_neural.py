@@ -10,6 +10,7 @@ from pathlib import Path
 
 import torch
 
+from .metricas import fase
 from .agente import CAMPOS_DO_CATALOGO, normalizar_texto
 from .roteamento_especialistas import DOMINIOS_ESPECIALIZADOS, dominio_da_acao
 from .modelo import TransformerCausal
@@ -337,7 +338,7 @@ class GeradorNeuralEspecializado:
         if nome_acao in ('clarify', 'offers', 'add_cart', 'check_cart', 'introduce_user',
                          'compatibility', 'image_out_of_scope', 'image_error_unreadable',
                          'image_partial_hardware_label', 'unlisted_stop_code',
-                         'explain_concept', 'ask_repeat', 'web_lookup', 'diagnose_next_steps', 'inspect_cart', 'suggest_next_from_cart', 'contextual_opinion'):
+                         'explain_concept', 'ask_repeat', 'web_lookup', 'diagnose_next_steps', 'inspect_cart', 'suggest_next_from_cart', 'contextual_opinion', 'top_catalog_answer'):
             return None, None
         if nome_acao == 'ask_retail_category' and not acao.get('preferred'):
             return None, None
@@ -378,21 +379,22 @@ class GeradorNeuralEspecializado:
         )
         tentativas = ((0.4, 0.85), (0.0, 1.0)) if usar_amostra else ((0.0, 1.0),)
         ultimo_texto = ''
-        for temp, tp in tentativas:
-            bruto = _gerar_guloso(
-                modelo, tok, prefixo, cfg['context'], self.dispositivo,
-                max_new_tokens=max_new_tokens, forbidden_tokens=indisponiveis,
-                temperatura=temp, top_p=tp,
-            )
-            texto = restaurar_valores_referenciados(
-                bruto,
-                valores,
-                strict=nome_acao in ('compare_gpu_clearance', 'catalog_facts'),
-                require_all=nome_acao == 'compare_gpu_clearance',
-            )
-            ultimo_texto = texto
-            if _auditar_resposta_neural(texto, acao, contexto_ref, contexto_bruto=contexto, prompt=prompt):
-                return _formatar_portugues_neural(texto), dominio
+        with fase("inferencia", f"especialista:{dominio}"):
+            for temp, tp in tentativas:
+                bruto = _gerar_guloso(
+                    modelo, tok, prefixo, cfg['context'], self.dispositivo,
+                    max_new_tokens=max_new_tokens, forbidden_tokens=indisponiveis,
+                    temperatura=temp, top_p=tp,
+                )
+                texto = restaurar_valores_referenciados(
+                    bruto,
+                    valores,
+                    strict=nome_acao in ('compare_gpu_clearance', 'catalog_facts'),
+                    require_all=nome_acao == 'compare_gpu_clearance',
+                )
+                ultimo_texto = texto
+                if _auditar_resposta_neural(texto, acao, contexto_ref, contexto_bruto=contexto, prompt=prompt):
+                    return _formatar_portugues_neural(texto), dominio
         self.ultima_rejeicao = {
             'texto': ultimo_texto,
             'evidencia': contexto_ref,

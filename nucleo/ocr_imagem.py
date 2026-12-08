@@ -25,7 +25,19 @@ def ler_texto_da_imagem(stream):
     if not extension:
         raise ErroDeLeituraDeImagem('Envie uma imagem PNG, JPEG ou BMP válida.')
     if os.name != 'nt':
-        raise ErroDeLeituraDeImagem('O OCR local desta versão requer Windows.')
+        with tempfile.TemporaryDirectory(prefix='pclock-ocr-') as directory:
+            path = Path(directory) / ('upload' + extension)
+            path.write_bytes(payload)
+            try:
+                res = subprocess.run(
+                    ['tesseract', str(path), 'stdout', '-l', 'por+eng'],
+                    capture_output=True, encoding='utf-8', errors='replace', timeout=20, check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise ErroDeLeituraDeImagem('O OCR local não está disponível neste ambiente Linux (instale tesseract-ocr).') from exc
+        if res.returncode:
+            raise ErroDeLeituraDeImagem('Não consegui ler a imagem via Tesseract. Tente um recorte nítido ou cole o código.')
+        return (res.stdout or '')[:16000]
 
     with tempfile.TemporaryDirectory(prefix='pclock-ocr-') as directory:
         path = Path(directory) / ('upload' + extension)

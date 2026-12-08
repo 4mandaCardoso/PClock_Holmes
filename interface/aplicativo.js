@@ -46,14 +46,14 @@ async function api(url, data) {
     data
       ? {
           method: "POST",
-          headers: data instanceof FormData ? undefined : { "Content-Type": "application/json" },
-          body: data instanceof FormData ? data : JSON.stringify(data),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
         }
       : {},
   );
   if (!r.ok) {
     const error = await r.json().catch(() => ({}));
-    throw Error(error.error || (r.status === 413 ? "A imagem ultrapassa 8 MB." : "Não foi possível conectar ao servidor local."));
+    throw Error(error.error || (r.status === 413 ? "A mensagem está longa demais." : "Não foi possível conectar ao servidor local."));
   }
   return r.json();
 }
@@ -176,10 +176,24 @@ async function garantirConversa() {
   }
 }
 async function alterarCarrinho(id, operation) {
-  await garantirConversa();
-  await api("/api/cart", { conversation: casoAtual, item_id: id, operation });
-  await abrirConversa(casoAtual);
+  try {
+    await garantirConversa();
+    const conversa = casoAtual;
+    await api("/api/cart", { conversation: conversa, item_id: id, operation });
+    if (casoAtual === conversa) await abrirConversa(conversa);
+  } catch (erro) {
+    $("status").textContent = erro.message;
+  }
 }
+const fotosOficiais = new Map();
+let pecasNoCarrinho = new Set();
+let buscaNoCarrinho = null;
+const rotulosEstoque = {
+  in_stock: "Em estoque na consulta", unavailable: "Oferta indisponível",
+  unknown: "Consulta inconclusiva", not_found: "Nenhuma oferta da variante exata localizada",
+  stale: "Estoque e preço precisam ser atualizados",
+};
+
 function cartaoDeProduto(x, where) {
   let row = criarElemento(
     "div",
@@ -187,12 +201,26 @@ function cartaoDeProduto(x, where) {
     where === "suggestion" ? "product-card suggestion-product" : "product-card",
   );
   let copy = criarElemento("div", null, "product-copy");
-  copy.append(criarElemento("strong", x.model), criarElemento("small", x.variant));
-  if (x.merchant) {
-    const price = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(x.price_brl));
-    copy.append(criarElemento("strong", price), criarElemento("small", x.merchant + (x.seller && x.seller !== x.merchant ? " · " + x.seller : "")));
-    if (x.price_trend) {
-      const tr = x.price_trend;
+  const titulo = criarElemento("strong", x.model, "product-title");
+  titulo.title = x.model;
+  copy.append(titulo, criarElemento("small", x.variant));
+  const comercial = x.commercial || (x.merchant ? x : null);
+  const statusOferta = x.stock_status || comercial?.availability;
+  if (x.recommendation?.length) {
+    copy.append(criarElemento("small", x.recommendation.join(" · ")));
+  }
+  if (comercial) {
+    if (comercial.merchant) {
+      copy.append(criarElemento("small", "Oferta de " + comercial.merchant +
+        (comercial.seller && comercial.seller !== comercial.merchant ? " · " + comercial.seller : "")));
+    }
+    if (statusOferta) copy.append(criarElemento("small", rotulosEstoque[statusOferta]));
+    if (comercial.price_brl != null) {
+      const price = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(comercial.price_brl));
+      copy.append(criarElemento("strong", statusOferta && statusOferta !== "in_stock" ? "Último preço: " + price : price));
+    }
+    if (comercial.price_trend && (!statusOferta || statusOferta === "in_stock")) {
+      const tr = comercial.price_trend;
       const fmt = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Math.abs(v));
       let textoTrend = `📊 ${tr.observacoes}ª leitura salva`;
       let clsTrend = "price-trend";
@@ -207,30 +235,57 @@ function cartaoDeProduto(x, where) {
       }
       copy.append(criarElemento("small", textoTrend, clsTrend));
     }
-    copy.append(criarElemento("small", "Consultado em " + new Date(x.observed_at).toLocaleString("pt-BR")));
-    const link = criarElemento("a", "Ver na loja", "offer-link");
-    link.href = x.source_url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    copy.append(link);
-    const image = criarElemento("img", null, "product-thumb");
-    image.src = x.image_url;
-    image.alt = "Foto da loja: " + x.model;
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    image.onerror = () => image.remove();
-    row.append(image);
+    const instante = new Date(comercial.checked_at || comercial.observed_at);
+    if (Number.isFinite(instante.getTime())) {
+      copy.append(criarElemento("small", "Consultado em " + instante.toLocaleString("pt-BR", { timeZone: "America/Bahia" })));
+    }
+    if (comercial.source_url) {
+      const link = criarElemento("a", "Ver na loja", "offer-link");
+      link.href = comercial.source_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      copy.append(link);
+    }
   }
-  if (!x.merchant && x.source_url) {
+  if (x.technical_url || (!x.merchant && x.source_url)) {
     const ficha = criarElemento("a", "Ver ficha técnica", "offer-link");
-    ficha.href = x.source_url;
+    ficha.href = x.technical_url || x.source_url;
     ficha.target = "_blank";
     ficha.rel = "noopener noreferrer";
     copy.append(ficha);
   }
+  const miniatura = criarElemento("div", null, "product-thumb-placeholder");
+  const categoriaIcone = x.kind === "gpu" ? "gpu" : (["monitor", "laptop"].includes(x.kind) ? "monitor" : "folder");
+  miniatura.append(criarIcone(categoriaIcone));
+  miniatura.title = "Foto indisponível";
+  function mostrarFoto(url) {
+    const imagem = criarElemento("img", null, "product-thumb");
+    imagem.alt = x.model;
+    imagem.loading = "lazy";
+    imagem.referrerPolicy = "no-referrer";
+    imagem.onerror = () => imagem.replaceWith(miniatura);
+    imagem.src = url;
+    miniatura.replaceWith(imagem);
+  }
+  row.append(miniatura);
+  const foto = x.merchant ? comercial?.image_url || x.image_url : x.image_url || comercial?.image_url;
+  if (foto) {
+    mostrarFoto(foto);
+  } else if (where === "cart" && !x.merchant) {
+    if (!fotosOficiais.has(x.id)) {
+      const consulta = api("/api/catalog/" + encodeURIComponent(x.id) + "/photo").catch(() => null);
+      fotosOficiais.set(x.id, consulta);
+    }
+    fotosOficiais.get(x.id).then((d) => {
+      if (d?.image_url && miniatura.isConnected) mostrarFoto(d.image_url);
+    });
+  }
   let b = criarElemento("button", null, "cart-action");
   const noCarrinho = where === "cart";
-  b.append(criarIcone(noCarrinho ? "trash" : "plus"), document.createTextNode(noCarrinho ? "Remover" : "Adicionar"));
+  const jaAdicionado = !noCarrinho && pecasNoCarrinho.has(x.id);
+  b.disabled = jaAdicionado;
+  b.append(criarIcone(noCarrinho ? "trash" : "plus"),
+    document.createTextNode(noCarrinho ? "Remover" : jaAdicionado ? "No carrinho" : "Adicionar"));
   b.onclick = () => alterarCarrinho(x.id, noCarrinho ? "remove" : "add");
   row.append(copy, b);
   return row;
@@ -255,12 +310,14 @@ async function abrirConversa(id) {
   casoAtual = id;
   let d = await api("/api/cases/" + id);
   if (casoAtual !== id) return;
+  pecasNoCarrinho = new Set(d.cart.map((x) => x.id));
+  mostrarOfertasDoCarrinho();
   $("title").textContent = d.state.title || "Novo caso";
   let msgs = d.state.messages || [];
   $("welcome").hidden = !!msgs.length;
   $("messages").hidden = !msgs.length;
   $("messages").replaceChildren();
-  msgs.forEach((x) => {
+  msgs.forEach((x, indice) => {
     let wrap = criarElemento("div", null, "message-row " + x.role);
     if (x.role === "assistant") {
       let avatar = criarElemento("img", null, "message-avatar");
@@ -270,33 +327,41 @@ async function abrirConversa(id) {
     }
     let bubble = criarElemento("div", null, "bubble " + x.role);
     if (x.role === "assistant") {
-      const rotulo = x.origem_resposta === "neural" && x.especialista
-        ? `PClock Holmes · Neural (${x.especialista})`
-        : "PClock Holmes";
-      bubble.append(criarElemento("strong", rotulo, "message-author"));
+      bubble.append(criarElemento("strong", "PClock Holmes", "message-author"));
       if (x.etapas?.length || x.tempo_ms != null) {
         const seg = x.tempo_ms != null ? (x.tempo_ms / 1000).toFixed(2).replace(".", ",") + " s" : "";
         const detalhes = criarElemento("details", null, "thinking-trace");
         const resumo = criarElemento(
           "summary",
-          seg ? `Pensou por ${seg}` : "Ver etapas da investigação",
+          seg ? `Respondeu em ${seg}` : "Ver etapas da investigação",
         );
         detalhes.append(resumo);
         const lista = criarElemento("ul");
         (x.etapas || []).forEach((passo) => lista.append(criarElemento("li", passo)));
+        const nomesEtapas = { interpretacao: "Interpretação", inferencia: "Inferência", externo: "Consultas externas" };
+        Object.entries(x.tempos_ms || {}).forEach(([chave, ms]) => {
+          if (ms > 0 && nomesEtapas[chave]) lista.append(criarElemento("li", `${nomesEtapas[chave]} · ${ms} ms`));
+        });
         detalhes.append(lista);
         bubble.append(detalhes);
       }
     }
-    bubble.append(criarElemento("p", x.text));
+    bubble.append(renderizarTextoFormatado(x.text));
     if (x.chart?.barras?.length) {
       bubble.append(renderizarGrafico(x.chart));
     }
-    (x.cards || []).forEach((id) => {
-      let item = produtos.find((p) => p.id === id);
-      if (item) bubble.append(cartaoDeProduto(item, "suggestion"));
-    });
-    (x.retail_cards || []).forEach((item) => bubble.append(cartaoDeProduto(item, "suggestion")));
+    const listaCards = [
+      ...(x.retail_cards || []),
+      ...(x.cards || []).flatMap((id) => {
+        const produto = produtos.find((p) => p.id === id);
+        return produto ? [{ ...produto, recommendation: x.card_recommendations?.[id] }] : [];
+      }),
+    ];
+    if (listaCards.length) {
+      const faixa = criarElemento("div", null, "cards-horizontal");
+      listaCards.forEach((item) => faixa.append(cartaoDeProduto(item, "suggestion")));
+      bubble.append(faixa);
+    }
     if (x.retail_links?.length) {
       const links = criarElemento("div", null, "retail-links");
       for (const store of x.retail_links) {
@@ -317,11 +382,11 @@ async function abrirConversa(id) {
       down.type = "button";
       down.title = "Resposta precisa melhorar (salva para revisão/treino)";
       up.onclick = async () => {
-        await api("/api/feedback", { conversation: casoAtual, message: x.text, rating: 1 });
+        await api("/api/feedback", { conversation: id, message: x.text, message_index: indice, rating: 1 });
         fb.textContent = "Obrigado pelo retorno positivo!";
       };
       down.onclick = async () => {
-        await api("/api/feedback", { conversation: casoAtual, message: x.text, rating: -1 });
+        await api("/api/feedback", { conversation: id, message: x.text, message_index: indice, rating: -1 });
         fb.textContent = "Registrado na fila de melhoria contínua.";
       };
       fb.append(up, down);
@@ -338,6 +403,9 @@ async function abrirConversa(id) {
   renderizarSeletorModo(d);
   renderizarAlertasCarrinho(d.cart_alerts || []);
   renderizarEnergiaCarrinho(d.power_summary);
+  const verificacoes = $("cart-checks");
+  verificacoes.hidden = !d.cart.length;
+  if (d.cart_alerts?.length) verificacoes.open = true;
   if (!d.cart.length)
     $("cart").append(
       criarElemento(
@@ -346,15 +414,48 @@ async function abrirConversa(id) {
         "empty-state",
       ),
     );
-  d.cart.forEach((x) => $("cart").append(cartaoDeProduto(x, "cart")));
-  const ofertas = d.cart.filter((peca) => peca.merchant && peca.price_brl != null);
+  const carrinhoComercial = d.cart_commerce || d.cart;
+  carrinhoComercial.forEach((x) => {
+    $("cart").append(cartaoDeProduto(x, "cart"));
+    if (x.alternatives?.length) {
+      const opcoes = criarElemento("details", null, "product-copy");
+      opcoes.append(criarElemento("summary", "Outras ofertas para " + x.model));
+      x.alternatives.forEach((oferta) => {
+        const motivo = oferta.match === "exact" ? "Mesma variante" : "Mesma categoria · confira a compatibilidade";
+        opcoes.append(cartaoDeProduto({ ...oferta, recommendation: [motivo] }, "suggestion"));
+      });
+      $("cart").append(opcoes);
+    }
+  });
+  const ofertas = carrinhoComercial.filter((peca) => peca.stock_status === "in_stock")
+    .map((peca) => peca.commercial).filter((oferta) => oferta?.price_brl != null);
+  const resumo = $("cart-overview");
+  resumo.replaceChildren(criarElemento("strong", d.cart.length === 1 ? "1 peça selecionada" : `${d.cart.length} peças selecionadas`));
   if (ofertas.length) {
     const centavos = ofertas.reduce((total, peca) => total + Math.round(Number(peca.price_brl) * 100), 0);
     const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(centavos / 100);
-    $("cart").append(criarElemento("p", `Subtotal das ofertas consultadas: ${reais}`));
+    resumo.append(criarElemento("span", `${reais} em ofertas confirmadas · sem frete`));
+  } else if (d.cart.length) {
+    resumo.append(criarElemento("span", "Sem preços confirmados agora"));
   }
   if (d.cart.length) {
     const acoes = criarElemento("div", null, "cart-bottom-actions");
+    const atualizar = criarElemento("button", "Atualizar ofertas", "cart-action cart-primary");
+    atualizar.type = "button";
+    atualizar.onclick = async () => {
+      const id = casoAtual;
+      atualizar.disabled = true;
+      atualizar.textContent = "Consultando lojas…";
+      try {
+        await api("/api/cart/refresh", { conversation: id });
+        if (casoAtual === id) await abrirConversa(id);
+      } catch (erro) {
+        if (casoAtual === id) $("status").textContent = erro.message;
+      } finally {
+        atualizar.disabled = false;
+        atualizar.textContent = "Atualizar ofertas";
+      }
+    };
     const verificar = criarElemento("button", "Verificar carrinho", "cart-action");
     verificar.type = "button";
     verificar.onclick = () => {
@@ -367,11 +468,58 @@ async function abrirConversa(id) {
       $("input").value = "Quais outros componentes baseado no meu carrinho eu posso comprar?";
       $("form").requestSubmit();
     };
-    acoes.append(verificar, sugerir);
-    $("cart").append(acoes);
+    acoes.append(atualizar, verificar, sugerir);
+    resumo.append(acoes);
   }
   await listarConversas();
 }
+
+function mostrarOfertasDoCarrinho() {
+  const resultados = $("cart-store-results");
+  resultados.replaceChildren();
+  const busca = buscaNoCarrinho?.caso === casoAtual ? buscaNoCarrinho : null;
+  $("cart-store-status").textContent = busca?.status || "";
+  (busca?.ofertas || []).forEach((oferta) => resultados.append(cartaoDeProduto(oferta, "store")));
+}
+
+function selecionarOrigemDoCarrinho(ofertas) {
+  $("show-store-offers").setAttribute("aria-pressed", String(ofertas));
+  $("show-technical-catalog").setAttribute("aria-pressed", String(!ofertas));
+  $("cart-store-panel").hidden = !ofertas;
+  $("cart-catalog-panel").hidden = ofertas;
+}
+
+$("show-store-offers").onclick = () => selecionarOrigemDoCarrinho(true);
+$("show-technical-catalog").onclick = () => selecionarOrigemDoCarrinho(false);
+Array.from($("productFilter").options).filter((opcao) => opcao.value !== "all")
+  .forEach((opcao) => $("store-category").append(opcao.cloneNode(true)));
+
+$("cart-store-search").onsubmit = async (evento) => {
+  evento.preventDefault();
+  const botao = $("cart-store-submit");
+  if (botao.disabled) return;
+  botao.disabled = true;
+  let id;
+  try {
+    await garantirConversa();
+    id = casoAtual;
+    buscaNoCarrinho = { caso: id, status: "Consultando preço e estoque…", ofertas: [] };
+    mostrarOfertasDoCarrinho();
+    const dados = await api("/api/cart/search", {
+      conversation: id, category: $("store-category").value, query: $("store-query").value,
+    });
+    const n = dados.offers.length;
+    const status = n ? `${n === 1 ? "1 oferta verificada" : n + " ofertas verificadas"} · Lojas consultadas: ${dados.stores.join(", ")}`
+      : dados.stores.length ? "Nenhuma oferta com preço e estoque confirmados nessa busca."
+      : "Nenhuma loja respondeu. Tente novamente em instantes.";
+    buscaNoCarrinho = { caso: id, status, ofertas: dados.offers };
+    if (casoAtual === id) mostrarOfertasDoCarrinho();
+  } catch (erro) {
+    if (!id || casoAtual === id) $("cart-store-status").textContent = erro.message;
+  } finally {
+    botao.disabled = false;
+  }
+};
 
 const OPCOES_MODO_CARRINHO = [
   ["montar_pc", "Montar um PC"],
@@ -590,34 +738,6 @@ $("new").onclick = async () => {
 };
 const botaoEnviar = $("send-message");
 botaoEnviar.append(criarIcone("search"));
-const botaoAnexar = $("attach-image");
-botaoAnexar.append(criarIcone("plus"));
-let imagemAnexada = null;
-
-// O mesmo fluxo recebe arquivos escolhidos e prints colados do Windows.
-function definirAnexo(file) {
-  if (file && (!["image/png", "image/jpeg", "image/bmp"].includes(file.type) || file.size > 8 * 1024 * 1024)) {
-    $("status").textContent = "Anexe uma imagem PNG, JPEG ou BMP de até 8 MB.";
-    return;
-  }
-  imagemAnexada = file;
-  $("attachment-note").hidden = !file;
-  $("attachment-name").textContent = file ? file.name : "";
-  if (!file) $("image-input").value = "";
-  if (file) $("status").textContent = "Imagem pronta. Pressione Enter ou clique na lupa para ler.";
-}
-
-botaoAnexar.onclick = () => $("image-input").click();
-$("image-input").onchange = () => definirAnexo($("image-input").files[0] || null);
-$("remove-attachment").onclick = () => definirAnexo(null);
-$("input").addEventListener("paste", (event) => {
-  const file = [...(event.clipboardData?.files || [])].find((item) => item.type.startsWith("image/"));
-  if (file) {
-    event.preventDefault();
-    definirAnexo(file);
-  }
-});
-
 // Preserva Shift+Enter e a confirmação de caracteres por métodos de composição.
 $("input").addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -628,8 +748,7 @@ $("input").addEventListener("keydown", (event) => {
 $("form").onsubmit = async (e) => {
   e.preventDefault();
   let text = $("input").value.trim();
-  const image = imagemAnexada;
-  if ((!text && !image) || botaoEnviar.disabled) return;
+  if (!text || botaoEnviar.disabled) return;
   // Bloqueia envios duplicados enquanto o caso é criado ou a resposta chega.
   botaoEnviar.disabled = true;
   let mensagemPendente;
@@ -641,8 +760,7 @@ $("form").onsubmit = async (e) => {
     $("welcome").hidden = true;
     $("messages").hidden = false;
     user = criarElemento("div", null, "message-row user");
-    const label = image ? [text, "Imagem anexada"].filter(Boolean).join("\n") : text;
-    const bubble = criarElemento("div", label, "bubble user");
+    const bubble = criarElemento("div", text, "bubble user");
     user.append(bubble);
     $("messages").append(user);
     mensagemPendente = criarElemento("div", null, "investigating");
@@ -654,21 +772,11 @@ $("form").onsubmit = async (e) => {
       const decorrido = ((performance.now() - inicioEnvio) / 1000).toFixed(1).replace(".", ",");
       textoPensando.textContent = `Pensando e investigando as pistas... ${decorrido} s`;
     }, 100);
-    if (image) $("status").textContent = "Lendo a imagem no Windows…";
     $("messages").append(mensagemPendente);
     const scroll = $("case-scroll");
     scroll.scrollTop = scroll.scrollHeight;
     try {
-      if (image) {
-        const data = new FormData();
-        data.append("conversation", caseId);
-        data.append("text", text);
-        data.append("image", image);
-        await api("/api/chat", data);
-        if (imagemAnexada === image) definirAnexo(null);
-      } else {
-        await api("/api/chat", { conversation: caseId, text });
-      }
+      await api("/api/chat", { conversation: caseId, text });
     } finally {
       clearInterval(cronometro);
     }
@@ -742,4 +850,30 @@ if ($("deleteAllCases")) {
     $("toggleBulkCases").textContent = "Gerenciar";
     await listarConversas();
   };
+}
+
+
+function renderizarTextoFormatado(texto) {
+  const p = criarElemento("p", null, "message-text");
+  const linhas = String(texto || "").split("\n");
+  linhas.forEach((linha, idx) => {
+    const limpa = linha.replace(/^\s*\*\s+/, "• ");
+    const partes = limpa.split(/(\*\*[^*]+\*\*|https?:\/\/[^\s)\]>]+)/g);
+    partes.forEach((parte) => {
+      if (!parte) return;
+      if (parte.startsWith("**") && parte.endsWith("**") && parte.length > 4) {
+        p.append(criarElemento("strong", parte.slice(2, -2)));
+      } else if (/^https?:\/\//.test(parte)) {
+        const a = criarElemento("a", parte, "offer-link");
+        a.href = parte;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        p.append(a);
+      } else {
+        p.append(document.createTextNode(parte));
+      }
+    });
+    if (idx < linhas.length - 1) p.append(document.createElement("br"));
+  });
+  return p;
 }
